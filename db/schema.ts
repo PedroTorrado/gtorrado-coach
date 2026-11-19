@@ -1,0 +1,134 @@
+import { bigint, boolean, date, doublePrecision, index, integer, jsonb, pgSchema, serial, text, timestamp } from "drizzle-orm/pg-core";
+
+/** Everything the coach app owns lives in schema "app". Schema "garmin" belongs to the garmin-claude worker. */
+export const app = pgSchema("app");
+
+const created = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+/** Small key/value store: encrypted Google token, sync cursors, settings. */
+export const settings = app.table("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const calendarEvents = app.table("calendar_events", {
+  id: text("id").primaryKey(), // `${calendarKey}:${googleEventId}`
+  calendar: text("calendar").notNull(), // runna | strength | travel | primary
+  googleId: text("google_id").notNull(),
+  title: text("title").notNull(),
+  description: text("description"),
+  location: text("location"),
+  startDate: date("start_date").notNull(), // local London date of the start
+  endDate: date("end_date").notNull(),
+  startAt: timestamp("start_at", { withTimezone: true }),
+  endAt: timestamp("end_at", { withTimezone: true }),
+  allDay: boolean("all_day").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+}, (t) => [index("cal_events_date").on(t.startDate, t.calendar)]);
+
+/** A Runna event parsed into a structured session. */
+export const runnaSessions = app.table("runna_sessions", {
+  eventId: text("event_id").primaryKey(),
+  date: date("date").notNull(),
+  kind: text("kind").notNull(), // easy | long | tempo | intervals | threshold | race | stretch | strength | other
+  title: text("title").notNull(),
+  distanceKm: doublePrecision("distance_km"),
+  durationMin: integer("duration_min"),
+  durationMaxMin: integer("duration_max_min"),
+  easyPaceLimit: text("easy_pace_limit"), // "4:55" = no faster than
+  segments: jsonb("segments").$type<RunnaSegment[]>().notNull(),
+  completed: boolean("completed").notNull(),
+  garminActivityId: bigint("garmin_activity_id", { mode: "number" }),
+  actual: jsonb("actual").$type<{ distanceKm?: number; time?: string; avgPace?: string } | null>(),
+  parsedBy: text("parsed_by").notNull(), // rules | llm
+}, (t) => [index("runna_date").on(t.date)]);
+
+export type RunnaSegment = {
+  label: string; // the line as written
+  km?: number;
+  minutes?: number;
+  reps?: number;
+  pace?: string; // target, "4:00"
+  paceMin?: string; // fastest end of the range
+  paceMax?: string;
+  effort?: "easy" | "steady" | "hard";
+  rest?: string; // "150s walking rest"
+};
+
+export const knowledgeDocs = app.table("knowledge_docs", {
+  slug: text("slug").primaryKey(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  source: text("source").notNull(), // seed | upload | coach-edit
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const knowledgeVersions = app.table("knowledge_versions", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull(),
+  content: text("content").notNull(),
+  note: text("note"),
+  createdAt: created(),
+});
+
+export const conversations = app.table("conversations", {
+  id: serial("id").primaryKey(),
+  title: text("title"),
+  kind: text("kind").notNull().default("chat"), // chat | checkin
+  createdAt: created(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Messages exactly as sent to / returned by the API (content blocks), so history replays unchanged. */
+export const messages = app.table("messages", {
+  id: serial("id").primaryKey(),
+  conversationId: integer("conversation_id").notNull().references(() => conversations.id, { onDelete: "cascade" }),
+  role: text("role").notNull(), // user | assistant
+  content: jsonb("content").notNull(),
+  display: text("display"), // what the UI shows (user's own words / assistant text)
+  createdAt: created(),
+}, (t) => [index("messages_conv").on(t.conversationId, t.id)]);
+
+export const coachNotes = app.table("coach_notes", {
+  id: serial("id").primaryKey(),
+  note: text("note").notNull(),
+  category: text("category"), // decision | observation | preference | injury
+  createdAt: created(),
+});
+
+export const briefings = app.table("briefings", {
+  date: date("date").primaryKey(),
+  text: text("text").notNull(),
+  flags: jsonb("flags").$type<string[]>().notNull(),
+  model: text("model").notNull(),
+  pushedAt: timestamp("pushed_at", { withTimezone: true }),
+  createdAt: created(),
+});
+
+export const pushSubscriptions = app.table("push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  keys: jsonb("keys").$type<{ p256dh: string; auth: string }>().notNull(),
+  userAgent: text("user_agent"),
+  createdAt: created(),
+});
+
+export const llmCalls = app.table("llm_calls", {
+  id: serial("id").primaryKey(),
+  purpose: text("purpose").notNull(), // chat | briefing | runna-parse | ...
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull(),
+  outputTokens: integer("output_tokens").notNull(),
+  cacheReadTokens: integer("cache_read_tokens").notNull(),
+  cacheWriteTokens: integer("cache_write_tokens").notNull(),
+  costUsd: doublePrecision("cost_usd").notNull(),
+  createdAt: created(),
+}, (t) => [index("llm_calls_created").on(t.createdAt)]);
+
+export const jobRuns = app.table("job_runs", {
+  id: serial("id").primaryKey(),
+  job: text("job").notNull(),
+  ok: boolean("ok").notNull(),
+  detail: text("detail"),
+  createdAt: created(),
+});

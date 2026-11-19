@@ -1,0 +1,89 @@
+/** Read-only access to the garmin-claude worker's tables (schema "garmin"). */
+import { sql } from "@/db";
+
+export type DaySummary = {
+  date: string;
+  daily?: Record<string, number | null>;
+  sleep?: Record<string, number | string | null>;
+  hrv?: Record<string, number | string | null>;
+  training_readiness?: Record<string, number | string | null>;
+  training?: Record<string, number | string | null>;
+  body?: Record<string, number | null>;
+  _synced_at_utc?: string;
+};
+
+export type ActivitySummary = {
+  id: number;
+  name?: string;
+  type?: string;
+  start_local?: string;
+  duration_min?: number;
+  distance_km?: number;
+  avg_pace?: string;
+  avg_hr?: number;
+  max_hr?: number;
+  avg_cadence?: number;
+  training_load?: number;
+  aerobic_te?: number;
+  te_label?: string;
+  description?: string;
+  sets?: number;
+  [k: string]: unknown;
+};
+
+const SCHEMA = process.env.GARMIN_SCHEMA ?? "garmin";
+
+export async function daySummaries(start: string, end: string): Promise<DaySummary[]> {
+  const rows = await sql()<{ date: string; data: DaySummary; updated_at: string }[]>`
+    SELECT date, data, updated_at FROM ${sql()(SCHEMA)}.daily_summary
+    WHERE date BETWEEN ${start} AND ${end} ORDER BY date`;
+  return rows.map((r) => ({ ...r.data, date: r.date, _synced_at_utc: r.updated_at }));
+}
+
+export async function activities(start: string, end: string, type?: string, limit = 100): Promise<ActivitySummary[]> {
+  const s = sql();
+  const rows = await s<{ summary: ActivitySummary }[]>`
+    SELECT summary FROM ${s(SCHEMA)}.activities
+    WHERE substr(start_local, 1, 10) BETWEEN ${start} AND ${end}
+    ${type ? s`AND type ILIKE ${"%" + type + "%"}` : s``}
+    ORDER BY start_local DESC LIMIT ${limit}`;
+  return dedupeStrength(rows.map((r) => r.summary));
+}
+
+export async function activityDetails(id: number): Promise<{ summary: ActivitySummary; details: unknown } | null> {
+  const s = sql();
+  const rows = await s<{ summary: ActivitySummary; details: unknown }[]>`
+    SELECT summary, details FROM ${s(SCHEMA)}.activities WHERE id = ${id}`;
+  return rows[0] ?? null;
+}
+
+export async function lastSync(): Promise<{ lastSyncUtc: string | null; lastError: string | null }> {
+  const s = sql();
+  const rows = await s<{ key: string; value: string }[]>`
+    SELECT key, value FROM ${s(SCHEMA)}.meta WHERE key IN ('last_sync_utc', 'last_sync_error')`;
+  const m = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return { lastSyncUtc: m.last_sync_utc ?? null, lastError: m.last_sync_error ?? null };
+}
+
+/**
+ * The watch's own strength recording and the hevy2garmin upload can both exist for one session
+ * (seen on 17 Nov 2026, 2 minutes apart). Keep the one with the Hevy description (it has the sets),
+ * and copy the watch's HR onto it if it lacks any.
+ */
+export function dedupeStrength(list: ActivitySummary[]): ActivitySummary[] {
+  const isStrength = (a: ActivitySummary) => (a.type ?? "").includes("strength");
+  const t = (a: ActivitySummary) => Date.parse((a.start_local ?? "").replace(" ", "T"));
+  const out: ActivitySummary[] = [];
+  const dropped = new Set<ActivitySummary>();
+  for (const a of list) {
+    if (dropped.has(a) || !isStrength(a)) { if (!dropped.has(a)) out.push(a); continue; }
+    const twin = list.find((b) => b !== a && !dropped.has(b) && isStrength(b) && Math.abs(t(a) - t(b)) <= 10 * 60_000);
+    if (!twin) { out.push(a); continue; }
+    const [keep, drop] = a.description?.includes("hevy2garmin") || (a.description && !twin.description) ? [a, twin] : [twin, a];
+    dropped.add(drop);
+    if (keep === a) out.push({ ...a, avg_hr: a.avg_hr ?? drop.avg_hr, max_hr: a.max_hr ?? drop.max_hr, merged_from: drop.id });
+    // if keep is the twin, it will be pushed when the loop reaches it
+    else { const i = list.indexOf(twin); list[i] = { ...twin, avg_hr: twin.avg_hr ?? a.avg_hr, max_hr: twin.max_hr ?? a.max_hr, merged_from: a.id }; }
+  }
+  return out;
+}
