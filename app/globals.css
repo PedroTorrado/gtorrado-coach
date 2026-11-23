@@ -5,6 +5,8 @@
   --color-good: #16a34a;
   --color-warn: #d97706;
   --color-bad: #dc2626;
+  --color-ring-gym: #2563eb;
+  --color-ring-sleep: #7c3aed;
 }
 
 :root {
@@ -35,3 +37,26 @@ body {
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
 .muted { color: var(--muted); }
 .line { border-color: var(--line); }
+
+/* Game layer */
+.game-hero { background: linear-gradient(135deg, color-mix(in oklab, var(--color-accent) 10%, var(--card)), var(--card) 60%); }
+.level-badge {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 56px; height: 56px; flex-shrink: 0; border-radius: 16px; color: #fff;
+  background: linear-gradient(160deg, #fb923c, var(--color-accent) 55%, #c2410c);
+  box-shadow: 0 4px 14px color-mix(in oklab, var(--color-accent) 35%, transparent);
+}
+.xp-fill { background: linear-gradient(90deg, #fb923c, var(--color-accent)); transition: width .6s ease; }
+.ring-fill { transition: stroke-dasharray .8s ease; }
+.streak-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+  padding: 5px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+}
+.streak-hot { border-color: color-mix(in oklab, var(--color-accent) 45%, var(--line)); background: color-mix(in oklab, var(--color-accent) 8%, var(--card)); }
+.badge {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
+  padding: 8px 4px; border-radius: 12px; border: 1px solid var(--line); min-width: 0;
+}
+.badge-earned { background: color-mix(in oklab, var(--color-accent) 9%, var(--card)); border-color: color-mix(in oklab, var(--color-accent) 35%, var(--line)); }
+.badge-locked > span:first-child { filter: grayscale(1); opacity: .35; }
+@media (prefers-reduced-motion: reduce) { .xp-fill, .ring-fill { transition: none; } }

@@ -1,0 +1,166 @@
+/** Running dashboard: plan progress, weekly km vs plan, long runs, easy-run pace, VO2 max, and rule-based notes. */
+import { and, asc, gte, lte } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
+import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
+import { byPriority, type Insight } from "../insights";
+import { isQuality } from "../runna";
+import { avg, inWeek, lastWeeks, paceSec, round1, shortDate, weekdayShort } from "../weeks";
+
+export const PLAN_WEEKS = 26;
+export const GOAL_PACE = "3:54"; // sub-2:45 marathon = 3:54.6/km
+
+export type PlannedRun = { date: string; kind: string; title: string; distanceKm: number | null; completed: boolean };
+
+export type RunWeek = {
+  start: string; label: string;
+  km: number; plannedKm: number | null; longestKm: number;
+  easyPaceSec: number | null; easyHr: number | null; easyHardShare: number | null; // share of easy-run minutes in HR zone 3+
+};
+
+export type RunningDash = {
+  today: string; planWeek: number;
+  races: { name: string; date: string; daysToGo: number }[];
+  weeks: RunWeek[];
+  thisWeek: { km: number; plannedKm: number; done: number; planned: number; missed: PlannedRun[] };
+  adherence: { done: number; due: number };
+  longest4w: number;
+  vo2: { label: string; value: number | null }[];
+  nextQuality: PlannedRun | null;
+  notes: Insight[];
+};
+
+const isRun = (a: ActivitySummary) => /running/.test(a.type ?? "");
+const isEasy = (a: ActivitySummary) => /easy|recovery/i.test(a.name ?? "") || (!/tempo|interval|long|repeat|threshold|race/i.test(a.name ?? "") && (a.avg_hr ?? 999) <= 140);
+const day = (a: ActivitySummary) => (a.start_local ?? "").slice(0, 10);
+const hardShare = (runs: ActivitySummary[]) => {
+  let hard = 0, total = 0;
+  for (const r of runs) {
+    const z = r.hr_zones as Record<string, number> | undefined;
+    if (!z) continue;
+    const t = (z.z1_min ?? 0) + (z.z2_min ?? 0) + (z.z3_min ?? 0) + (z.z4_min ?? 0) + (z.z5_min ?? 0);
+    hard += (z.z3_min ?? 0) + (z.z4_min ?? 0) + (z.z5_min ?? 0);
+    total += t;
+  }
+  return total > 0 ? hard / total : null;
+};
+
+/** Pure: everything the page shows, from activities, the Runna plan and daily summaries. Tested without a database. */
+export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[]): RunningDash {
+  const runs = acts.filter(isRun);
+  const weekStarts = lastWeeks(today, 12);
+  const weeks: RunWeek[] = weekStarts.map((start) => {
+    const wr = runs.filter((r) => inWeek(start, day(r)));
+    const easy = wr.filter(isEasy);
+    const wp = plan.filter((p) => inWeek(start, p.date) && p.distanceKm);
+    return {
+      start, label: shortDate(start),
+      km: round1(wr.reduce((s, r) => s + (r.distance_km ?? 0), 0)),
+      plannedKm: start >= PLAN_START.slice(0, 10) && wp.length ? round1(wp.reduce((s, p) => s + (p.distanceKm ?? 0), 0)) : null,
+      longestKm: round1(Math.max(0, ...wr.map((r) => r.distance_km ?? 0))),
+      easyPaceSec: avg(easy.map((r) => paceSec(r.avg_pace))),
+      easyHr: avg(easy.map((r) => r.avg_hr)),
+      easyHardShare: hardShare(easy),
+    };
+  });
+  const cur = weeks[weeks.length - 1];
+
+  const runDates = new Set(runs.map(day));
+  const done = (p: PlannedRun) => p.completed || runDates.has(p.date);
+  const thisWeekPlan = plan.filter((p) => inWeek(cur.start, p.date));
+  const due = plan.filter((p) => p.date >= PLAN_START && p.date < today);
+  const missed = thisWeekPlan.filter((p) => p.date < today && !done(p));
+
+  const vo2ByWeek = weekStarts.map((start) => ({
+    label: shortDate(start),
+    value: avg(days.filter((d) => inWeek(start, d.date)).map((d) => d.training?.vo2max_running as number | undefined)),
+  }));
+  const longest4w = Math.max(0, ...weeks.slice(-4).map((w) => w.longestKm));
+  const nextQuality = plan.find((p) => p.date >= today && isQuality(p.kind) && !done(p)) ?? null;
+
+  const dash: RunningDash = {
+    today, planWeek: planWeek(today),
+    races: RACES.filter((r) => r.date >= today).map((r) => ({ name: r.name, date: r.date, daysToGo: daysBetween(today, r.date) })),
+    weeks,
+    thisWeek: {
+      km: cur.km, plannedKm: round1(thisWeekPlan.reduce((s, p) => s + (p.distanceKm ?? 0), 0)),
+      done: thisWeekPlan.filter(done).length, planned: thisWeekPlan.length, missed,
+    },
+    adherence: { done: due.filter(done).length, due: due.length },
+    longest4w, vo2: vo2ByWeek, nextQuality, notes: [],
+  };
+  dash.notes = runningNotes(dash);
+  return dash;
+}
+
+export function runningNotes(d: RunningDash): Insight[] {
+  const out: Insight[] = [];
+  for (const m of d.thisWeek.missed) {
+    out.push({ code: `run-missed-${m.date}`, level: "act", text: `Missed ${weekdayShort(m.date)}'s ${m.title}. Don't squeeze it in on top of the next session: move on, or ask the coach how to rearrange the week.` });
+  }
+  if (d.adherence.due >= 4) {
+    const pct = Math.round((d.adherence.done / d.adherence.due) * 100);
+    out.push(pct >= 90
+      ? { code: "run-adherence", level: "good", text: `${d.adherence.done} of ${d.adherence.due} Runna runs done since the plan started (${pct}%). Consistency is the main driver of marathon fitness.` }
+      : { code: "run-adherence", level: "watch", text: `${d.adherence.done} of ${d.adherence.due} Runna runs done (${pct}%). Prioritise the long run and one quality session each week if time is short.` });
+  }
+
+  const full = d.weeks.slice(0, -1).filter((w) => w.km > 0);
+  const last = full[full.length - 1];
+  // Against the biggest of the 3 weeks before, so a short travel or recovery week doesn't look like a jump.
+  const prev3 = Math.max(0, ...full.slice(-4, -1).map((w) => w.km));
+  if (last && prev3 && last.km > prev3 * 1.15 && last.km - prev3 > 6) {
+    out.push({ code: "run-ramp", level: "watch", text: `Last week was ${last.km} km, ${Math.round((last.km / prev3 - 1) * 100)}% more than any of the 3 weeks before (${Math.round(prev3)} km). Big jumps are where niggles start: keep easy runs truly easy this week.` });
+  }
+
+  const recentEasy = d.weeks.slice(-2);
+  const share = avg(recentEasy.map((w) => w.easyHardShare));
+  const easyHr = avg(recentEasy.map((w) => w.easyHr));
+  if (share !== null) {
+    out.push(share > 0.3
+      ? { code: "run-easy-too-hard", level: "watch", text: `${Math.round(share * 100)}% of your easy-run time in the last 2 weeks was zone 3 or higher${easyHr ? ` (avg HR ${Math.round(easyHr)})` : ""}. Slow these down so the tempo and long runs land fresh.` }
+      : { code: "run-easy-ok", level: "good", text: `Easy runs are staying easy: ${Math.round((1 - share) * 100)}% of the time in zones 1-2.` });
+  }
+
+  const easyPaces = d.weeks.map((w) => w.easyPaceSec).filter((v): v is number => v !== null);
+  if (easyPaces.length >= 6) {
+    const early = avg(easyPaces.slice(0, 3))!, late = avg(easyPaces.slice(-3))!;
+    const lateHr = avg(d.weeks.slice(-3).map((w) => w.easyHr)), earlyHr = avg(d.weeks.slice(0, 3).map((w) => w.easyHr));
+    if (early - late >= 5 && lateHr !== null && earlyHr !== null && lateHr <= earlyHr + 1) {
+      out.push({ code: "run-aerobic-gain", level: "good", text: `Easy pace is ${Math.round(early - late)} s/km quicker than 12 weeks ago at the same heart rate: your aerobic base is improving.` });
+    }
+  }
+
+  const vo2 = d.vo2.map((v) => v.value).filter((v): v is number => v !== null);
+  if (vo2.length >= 4) {
+    const delta = vo2[vo2.length - 1] - vo2[0];
+    if (Math.abs(delta) >= 1) {
+      out.push({ code: "run-vo2", level: delta > 0 ? "good" : "info", text: `Garmin VO2 max ${delta > 0 ? "up" : "down"} ${Math.abs(round1(delta))} over 12 weeks (now ${round1(vo2[vo2.length - 1])}). It moves slowly and dips with heat, fatigue and trail runs, so read the trend, not the day.` });
+    }
+  }
+
+  if (d.longest4w > 0) {
+    const london = d.races.find((r) => r.name.includes("London"));
+    out.push({ code: "run-long", level: "info", text: `Longest run in the last 4 weeks: ${d.longest4w} km.${london ? ` ${Math.round(london.daysToGo / 7)} weeks to London; the plan builds the long run towards 32-35 km.` : ""}` });
+  }
+
+  if (d.nextQuality) {
+    out.push({ code: "run-next-quality", level: "info", text: `Next key session: ${d.nextQuality.title}, ${weekdayShort(d.nextQuality.date)} ${shortDate(d.nextQuality.date)}. Marathon goal pace is ${GOAL_PACE}/km.` });
+  }
+  return byPriority(out);
+}
+
+export async function getRunning(today = londonDate()): Promise<RunningDash> {
+  const from = addDays(lastWeeks(today, 12)[0], 0);
+  const [acts, plan, days] = await Promise.all([
+    activities(from, today, "running", 400).catch(() => [] as ActivitySummary[]),
+    db().select({
+      date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title,
+      distanceKm: schema.runnaSessions.distanceKm, completed: schema.runnaSessions.completed,
+    }).from(schema.runnaSessions)
+      .where(and(gte(schema.runnaSessions.date, from), lte(schema.runnaSessions.date, addDays(today, 14))))
+      .orderBy(asc(schema.runnaSessions.date)),
+    daySummaries(from, today).catch(() => [] as DaySummary[]),
+  ]);
+  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days);
+}
