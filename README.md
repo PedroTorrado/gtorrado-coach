@@ -30,14 +30,14 @@ Use the `coach` database that garmin-claude writes to. Copy its connection strin
 4. **Credentials → Create credentials → OAuth client ID → Web application.** Authorised redirect URI: `https://<your-app>.vercel.app/api/auth/callback`. Copy the client ID and secret.
 
 ### 3. Keys
-On your laptop:
+No terminal? The Coach keys page (linked in the project thread) makes all five in the browser with copy buttons. Or, on your laptop:
 ```bash
 openssl rand -base64 32   # SESSION_SECRET
 openssl rand -base64 32   # ENCRYPTION_KEY
 openssl rand -base64 32   # CRON_SECRET
 npx web-push generate-vapid-keys   # public → NEXT_PUBLIC_VAPID_PUBLIC_KEY, private → VAPID_PRIVATE_KEY
 ```
-Anthropic key: https://console.anthropic.com → API keys.
+Anthropic key (optional, see below): https://console.anthropic.com → API keys.
 
 ### 4. Vercel
 1. **Add New → Project →** import `gtorrado/gtorrado-coach`. Framework: Next.js (detected).
@@ -50,7 +50,7 @@ Anthropic key: https://console.anthropic.com → API keys.
 | `APP_URL` | `https://<your-app>.vercel.app` (no trailing slash) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | from step 2 |
 | `SESSION_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` | from step 3 |
-| `ANTHROPIC_API_KEY` | your key |
+| `ANTHROPIC_API_KEY` | optional: your Claude API key. Leave it out and the coach chat shows "coming soon" and the briefing is written by fixed rules, at no cost |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | from step 3 |
 | `VAPID_SUBJECT` | `mailto:<your email>` |
 

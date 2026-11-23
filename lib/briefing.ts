@@ -2,7 +2,8 @@
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { MODELS } from "./env";
-import { anthropic, cheapText, logUsage } from "./llm";
+import { aiEnabled, anthropic, cheapText, logUsage } from "./llm";
+import { plainBriefing } from "./briefing-plain";
 import { londonDate } from "./dates";
 import { pushAll } from "./push";
 import { getToday, todayAsText } from "./today";
@@ -21,7 +22,10 @@ export async function makeBriefing(force = false) {
   const flagged = today.flags.some((f) => f.level !== "info");
   let text: string;
   let model: string = MODELS.cheap;
-  if (!flagged) {
+  if (!aiEnabled()) {
+    model = "rules";
+    text = plainBriefing(today);
+  } else if (!flagged) {
     text = await cheapText("briefing", SYSTEM, context, 400);
   } else {
     model = MODELS.chat;

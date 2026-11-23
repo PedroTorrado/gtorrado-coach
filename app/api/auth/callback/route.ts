@@ -19,6 +19,19 @@ export async function GET(req: NextRequest) {
     return res;
   } catch (e) {
     console.error("auth callback", e);
-    return NextResponse.redirect(`${base}/login?error=google`);
+    return NextResponse.redirect(`${base}/login?error=${callbackError(e)}`);
   }
+}
+
+/** A short code for the login page, so a setup mistake says which setting to fix. Never includes secret values. */
+function callbackError(e: unknown): string {
+  const m = e instanceof Error ? e.message : String(e);
+  if (/invalid_client|unauthorized_client/.test(m)) return "client";
+  if (/redirect_uri_mismatch/.test(m)) return "redirect";
+  if (/invalid_grant/.test(m)) return "grant";
+  if (/ENCRYPTION_KEY|SESSION_SECRET/.test(m)) return "key";
+  const missing = m.match(/Missing env var (\w+)/);
+  if (missing) return `env-${missing[1]}`;
+  if (/password authentication|ECONNREFUSED|ENOTFOUND|relation .* does not exist|database/i.test(m)) return "db";
+  return "google";
 }

@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { ActionButton, PushToggle } from "@/components/actions";
 import { lastSync } from "@/lib/garmin";
 import { hasRefreshToken } from "@/lib/google";
-import { monthCost } from "@/lib/llm";
+import { aiEnabled, monthCost } from "@/lib/llm";
 import { getSetting } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,8 @@ export default async function Settings() {
       </section>
 
       <section className="card space-y-1">
-        <h2 className="font-semibold">Cost this month</h2>
+        <h2 className="font-semibold">Claude cost this month</h2>
+        {!aiEnabled() && <p className="muted text-sm">Claude is off, so this costs nothing. The briefing is written from your numbers by fixed rules.</p>}
         <p className="text-2xl font-semibold">${cost.total.toFixed(2)} <span className="muted text-sm font-normal">on track for ${cost.projected.toFixed(2)}</span></p>
         {cost.byPurpose.map((p) => <p key={p.purpose} className="muted text-sm">{p.purpose}: ${p.usd.toFixed(3)} · {p.calls} calls</p>)}
         <p className="muted text-xs">Sonnet 5.5 for chat ($2 / $10 per million tokens in / out), Haiku 5.5 for background jobs ($0.10 / $0.50).</p>

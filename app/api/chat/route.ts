@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { newConversation, runTurn } from "@/lib/coach/run";
+import { aiEnabled } from "@/lib/llm";
 
 export const maxDuration = 300;
 
@@ -11,6 +12,7 @@ const Body = z.object({
 });
 
 export async function POST(req: NextRequest) {
+  if (!aiEnabled()) return NextResponse.json({ error: "The coach chat is not switched on yet" }, { status: 503 });
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return NextResponse.json({ error: "bad request" }, { status: 400 });
   const { message, tab } = parsed.data;
