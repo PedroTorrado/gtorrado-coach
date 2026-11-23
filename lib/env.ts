@@ -1,6 +1,7 @@
 /** Required env vars, read lazily so a missing one fails the request that needs it, not the build. */
 export function env(name: string): string {
-  const v = process.env[name];
+  // Trimmed: a value pasted into Vercel often carries a stray space or newline.
+  const v = process.env[name]?.trim();
   if (!v) throw new Error(`Missing env var ${name}`);
   return v;
 }
