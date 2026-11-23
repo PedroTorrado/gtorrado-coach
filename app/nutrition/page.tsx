@@ -1,14 +1,46 @@
-import Link from "next/link";
+import { BarChart, ChartCard, CoachNotes, LineChart, Stat, Stats } from "@/components/dash";
+import { getFood } from "@/lib/dash/food";
+import { shortDate, weekdayShort } from "@/lib/weeks";
 
-export default function Page() {
+export const dynamic = "force-dynamic";
+
+export default async function Food() {
+  const d = await getFood();
+  const t = d.week[0];
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Nutrition</h1>
-      <div className="card space-y-2">
-        <p>Coming in phase 2: Day targets, quick meal logging with Still to go, weekly adherence and the Ocado list.</p>
-        <p className="muted text-sm">Until then, ask the coach: it can already read all of this data.</p>
-        <Link href="/coach?tab=nutrition" className="inline-block rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white">Ask the coach</Link>
-      </div>
+    <div className="space-y-3 pb-6">
+      <header>
+        <h1 className="text-2xl font-semibold">Food</h1>
+        <p className="muted text-sm">Fuelling for the plan · no nuts</p>
+      </header>
+
+      <CoachNotes items={d.notes} tab="nutrition" />
+
+      <Stats>
+        <Stat label="Carbs today" value={`${t.carbs[0]}${t.carbs[1] !== t.carbs[0] ? `-${t.carbs[1]}` : ""} g`} sub={t.typeLabel} />
+        <Stat label="Protein" value="130-150 g" sub="4 meals of ~35 g" />
+        <Stat label="Weight" value={d.weightKg !== null ? `${d.weightKg} kg` : "–"} sub={d.weightKg !== null ? "latest Garmin reading" : "targets assume 75 kg"} />
+        <Stat label="Next long run" value={d.nextLong ? weekdayShort(d.nextLong.date) : "–"} sub={d.nextLong ? `${shortDate(d.nextLong.date)}${d.nextLong.distanceKm ? ` · ${d.nextLong.distanceKm} km` : ""}` : "none in the next week"} />
+      </Stats>
+
+      <ChartCard title="Carbs, next 7 days" sub="Target grams per day, set by the run plan">
+        <BarChart unit="g" highlightLast={false} data={d.week.map((x) => ({ label: x.label, value: x.carbs[1], tip: `${x.label}: ${x.carbs[0]}-${x.carbs[1]} g (${x.typeLabel}${x.run ? `: ${x.run}` : ""})` }))} />
+        <ul className="space-y-1 text-sm">
+          {d.week.map((x) => (
+            <li key={x.date} className="flex justify-between gap-3">
+              <span className="w-12 shrink-0 muted">{x.label}</span>
+              <span className="min-w-0 flex-1 truncate">{x.typeLabel}{x.run ? ` · ${x.run}` : ""}</span>
+              <span className="tabular-nums">{x.carbs[0]}{x.carbs[1] !== x.carbs[0] ? `-${x.carbs[1]}` : ""} g</span>
+            </li>
+          ))}
+        </ul>
+      </ChartCard>
+
+      <ChartCard title="Weight" sub="Weekly average, kg">
+        <LineChart unit="kg" decimals={1} data={d.weight} />
+      </ChartCard>
+
+      <p className="muted text-xs">Meal logging and Ocado lists come in phase 2. Not medical advice.</p>
     </div>
   );
 }

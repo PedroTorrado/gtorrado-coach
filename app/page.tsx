@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { BadgeCase, LevelCard, Streaks } from "@/components/game";
+import { getGame } from "@/lib/game";
 import { getToday, type Baseline, type TodayData } from "@/lib/today";
 import type { RunnaSegment } from "@/db/schema";
 
@@ -60,7 +62,7 @@ function Meals({ t }: { t: TodayData }) {
 }
 
 export default async function Today() {
-  const t = await getToday();
+  const [t, game] = await Promise.all([getToday(), getGame().catch(() => null)]);
   const r = t.readiness;
   return (
     <div className="space-y-3 pb-6">
@@ -77,6 +79,13 @@ export default async function Today() {
           <div key={x.name} className="card !py-2 flex-1 text-sm"><span className="font-semibold">{x.daysToGo}</span> <span className="muted">days to {x.name}</span></div>
         ))}
       </div>
+
+      {game && (
+        <>
+          <LevelCard g={game} />
+          <Streaks streaks={game.streaks} />
+        </>
+      )}
 
       {t.briefing && <div className="card border-l-4 !border-l-accent whitespace-pre-line text-[15px]">{t.briefing.text}</div>}
 
@@ -153,6 +162,8 @@ export default async function Today() {
           {r?.steps != null && <p className="muted">{r.steps.toLocaleString("en-GB")} steps so far{r.steps < 10000 ? ": a walk at lunch helps recovery" : ""}.</p>}
         </section>
       )}
+
+      {game && <BadgeCase badges={game.badges} />}
 
       <p className="muted text-center text-xs">
         Garmin synced {t.garminSyncedAt ? new Date(t.garminSyncedAt).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "never"}

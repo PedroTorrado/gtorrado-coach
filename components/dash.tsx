@@ -1,0 +1,208 @@
+/** Dashboard building blocks: stat tiles, coach notes, progress bar and small SVG charts (server-rendered, no library). */
+import Link from "next/link";
+import type { Insight } from "@/lib/insights";
+
+export type Tone = "good" | "warn" | "bad" | undefined;
+const toneClass = (t: Tone) => (t === "good" ? "text-good" : t === "warn" ? "text-warn" : t === "bad" ? "text-bad" : "");
+
+export function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: Tone }) {
+  return (
+    <div className="card !p-3 min-w-0">
+      <div className="muted text-xs">{label}</div>
+      <div className={`text-xl font-semibold tabular-nums ${toneClass(tone)}`}>{value}</div>
+      {sub && <div className="muted text-xs">{sub}</div>}
+    </div>
+  );
+}
+
+export function Stats({ children }: { children: React.ReactNode }) {
+  return <section className="grid grid-cols-2 gap-2">{children}</section>;
+}
+
+const DOT: Record<Insight["level"], { cls: string; label: string }> = {
+  good: { cls: "bg-good", label: "On track" },
+  info: { cls: "bg-[var(--muted)]", label: "Note" },
+  watch: { cls: "bg-warn", label: "Watch" },
+  act: { cls: "bg-bad", label: "Act" },
+};
+
+/** The section's live comments. Rule-based today; the same list can later be rewritten by the coach. */
+export function CoachNotes({ items, tab, updated }: { items: Insight[]; tab: string; updated?: string | null }) {
+  return (
+    <section className="card space-y-2">
+      <div className="flex items-baseline justify-between">
+        <h2 className="font-semibold">Coach notes</h2>
+        {updated && <span className="muted text-xs">updated {updated}</span>}
+      </div>
+      {items.length ? (
+        <ul className="space-y-2">
+          {items.map((i) => (
+            <li key={i.code} className="flex gap-2 text-sm">
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[i.level].cls}`} aria-hidden />
+              <span><span className="sr-only">{DOT[i.level].label}: </span>{i.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted text-sm">Nothing to flag yet. Notes appear here as data comes in.</p>}
+      <Link href={`/coach?tab=${tab}`} className="text-accent text-sm font-medium">Ask about this →</Link>
+    </section>
+  );
+}
+
+export function Progress({ label, value, max, right, sub }: { label: string; value: number; max: number; right?: string; sub?: string }) {
+  const pct = Math.max(0, Math.min(100, max ? (value / max) * 100 : 0));
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between text-sm"><span>{label}</span><span className="muted tabular-nums">{right}</span></div>
+      <div className="h-2 rounded-full bg-[var(--line)]" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-2 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+      </div>
+      {sub && <p className="muted text-xs">{sub}</p>}
+    </div>
+  );
+}
+
+export function ChartCard({ title, sub, children, legend }: { title: string; sub?: string; children: React.ReactNode; legend?: { label: string; kind: "fill" | "ghost" | "line" | "band" }[] }) {
+  return (
+    <section className="card space-y-2">
+      <div>
+        <h2 className="font-semibold">{title}</h2>
+        {sub && <p className="muted text-xs">{sub}</p>}
+      </div>
+      {legend && (
+        <div className="muted flex flex-wrap gap-3 text-xs">
+          {legend.map((l) => (
+            <span key={l.label} className="flex items-center gap-1">
+              <span className={
+                l.kind === "fill" ? "h-2.5 w-2.5 rounded-sm bg-accent"
+                : l.kind === "ghost" ? "h-2.5 w-2.5 rounded-sm border border-dashed border-[var(--muted)]"
+                : l.kind === "band" ? "h-2.5 w-3 rounded-sm bg-good/20"
+                : "h-0.5 w-3 bg-[var(--muted)]"} aria-hidden />
+              {l.label}
+            </span>
+          ))}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+const W = 340;
+const H = 140;
+const PAD = { l: 30, r: 6, t: 8, b: 20 };
+
+function niceMax(v: number): number {
+  if (v <= 0) return 1;
+  const p = 10 ** Math.floor(Math.log10(v));
+  const m = v / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+
+/**
+ * Bars (done) with an optional dashed outline behind each (planned), plus an optional horizontal target line.
+ * Labels show every few bars so they never collide.
+ */
+export function BarChart({ data, unit, target, targetLabel, highlightLast = true }: {
+  data: { label: string; value: number | null; plan?: number | null; tip?: string }[];
+  unit: string; target?: number; targetLabel?: string; highlightLast?: boolean;
+}) {
+  const max = niceMax(Math.max(1, target ?? 0, ...data.map((d) => Math.max(d.value ?? 0, d.plan ?? 0))));
+  const iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
+  const slot = iw / Math.max(1, data.length);
+  const bw = Math.max(4, Math.min(22, slot - 4));
+  const y = (v: number) => PAD.t + ih - (v / max) * ih;
+  const every = Math.ceil(data.length / 6);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Bar chart in ${unit}`}>
+      {[0, 0.5, 1].map((f) => (
+        <g key={f}>
+          <line x1={PAD.l} x2={W - PAD.r} y1={y(max * f)} y2={y(max * f)} stroke="var(--line)" strokeWidth={1} />
+          <text x={PAD.l - 4} y={y(max * f) + 3} textAnchor="end" fontSize={9} fill="var(--muted)">{Math.round(max * f)}</text>
+        </g>
+      ))}
+      {data.map((d, i) => {
+        const x = PAD.l + i * slot + (slot - bw) / 2;
+        const last = highlightLast && i === data.length - 1;
+        return (
+          <g key={i}>
+            <title>{d.tip ?? `${d.label}: ${d.value ?? "–"} ${unit}${d.plan != null ? ` of ${d.plan} planned` : ""}`}</title>
+            <rect x={PAD.l + i * slot} y={PAD.t} width={slot} height={ih} fill="transparent" />
+            {d.plan != null && d.plan > 0 && (
+              <rect x={x} y={y(d.plan)} width={bw} height={Math.max(0, y(0) - y(d.plan))} rx={3} fill="none" stroke="var(--muted)" strokeDasharray="3 2" strokeWidth={1} />
+            )}
+            {d.value != null && d.value > 0 && (
+              <rect x={x + 1.5} y={y(d.value)} width={bw - 3} height={Math.max(0, y(0) - y(d.value))} rx={3}
+                fill="var(--color-accent)" opacity={last ? 1 : 0.75} />
+            )}
+            {i % every === (data.length - 1) % every && (
+              <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize={9} fill="var(--muted)">{d.label}</text>
+            )}
+          </g>
+        );
+      })}
+      {target != null && (
+        <g>
+          <line x1={PAD.l} x2={W - PAD.r} y1={y(target)} y2={y(target)} stroke="var(--color-good)" strokeDasharray="4 3" strokeWidth={1.5} />
+          {targetLabel && <text x={W - PAD.r} y={y(target) - 3} textAnchor="end" fontSize={9} fill="var(--muted)">{targetLabel}</text>}
+        </g>
+      )}
+    </svg>
+  );
+}
+
+/** One series as a 2px line with dots, optional shaded band (e.g. HRV baseline), optional dashed reference line. */
+export function LineChart({ data, unit, band, refLine, refLabel, invert = false, decimals = 0 }: {
+  data: { label: string; value: number | null }[];
+  unit: string; band?: [number, number]; refLine?: number; refLabel?: string; invert?: boolean; decimals?: number;
+}) {
+  const vals = data.map((d) => d.value).filter((v): v is number => v !== null);
+  if (vals.length < 2) return <p className="muted text-sm">Not enough data yet.</p>;
+  const extra = [...(band ?? []), ...(refLine != null ? [refLine] : [])];
+  let lo = Math.min(...vals, ...extra), hi = Math.max(...vals, ...extra);
+  const pad = (hi - lo) * 0.12 || 1;
+  lo -= pad; hi += pad;
+  const iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
+  const x = (i: number) => PAD.l + (data.length === 1 ? iw / 2 : (i / (data.length - 1)) * iw);
+  // invert: lower is better (pace in seconds, resting HR) and is drawn higher up.
+  const y = (v: number) => (invert ? PAD.t + ((v - lo) / (hi - lo)) * ih : PAD.t + ih - ((v - lo) / (hi - lo)) * ih);
+  const pts = data.map((d, i) => (d.value === null ? null : [x(i), y(d.value)] as const));
+  const path = pts.reduce((acc, p, i) => (p ? `${acc}${acc && pts[i - 1] ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}` : acc), "");
+  const every = Math.ceil(data.length / 6);
+  const fmt = (v: number) => (unit === "/km" ? secToPace(v) : v.toFixed(decimals));
+  const ticks = [lo + pad, (lo + hi) / 2, hi - pad];
+  const lastI = pts.map((p, i) => (p ? i : -1)).filter((i) => i >= 0).pop()!;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Line chart in ${unit}`}>
+      {band && <rect x={PAD.l} width={iw} y={Math.min(y(band[0]), y(band[1]))} height={Math.abs(y(band[1]) - y(band[0]))} fill="var(--color-good)" opacity={0.12} />}
+      {ticks.map((v, i) => (
+        <g key={i}>
+          <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeWidth={1} />
+          <text x={PAD.l - 4} y={y(v) + 3} textAnchor="end" fontSize={9} fill="var(--muted)">{fmt(v)}</text>
+        </g>
+      ))}
+      {refLine != null && (
+        <g>
+          <line x1={PAD.l} x2={W - PAD.r} y1={y(refLine)} y2={y(refLine)} stroke="var(--color-good)" strokeDasharray="4 3" strokeWidth={1.5} />
+          {refLabel && <text x={W - PAD.r} y={y(refLine) - 3} textAnchor="end" fontSize={9} fill="var(--muted)">{refLabel}</text>}
+        </g>
+      )}
+      <path d={path} fill="none" stroke="var(--color-accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+      {pts.map((p, i) => p && (
+        <g key={i}>
+          <title>{`${data[i].label}: ${fmt(data[i].value!)}${unit === "/km" ? "/km" : ` ${unit}`}`}</title>
+          <circle cx={p[0]} cy={p[1]} r={8} fill="transparent" />
+          <circle cx={p[0]} cy={p[1]} r={i === lastI ? 4 : 2.5} fill="var(--color-accent)" stroke="var(--card)" strokeWidth={i === lastI ? 2 : 1} />
+        </g>
+      ))}
+      {data.map((d, i) => i % every === (data.length - 1) % every && (
+        <text key={i} x={x(i)} y={H - 6} textAnchor={i === data.length - 1 ? "end" : i === 0 ? "start" : "middle"} fontSize={9} fill="var(--muted)">{d.label}</text>
+      ))}
+    </svg>
+  );
+}
+
+export function secToPace(s: number): string {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.round(s - m * 60)).padStart(2, "0")}`;
+}
