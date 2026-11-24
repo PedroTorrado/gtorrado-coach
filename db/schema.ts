@@ -155,3 +155,15 @@ export const noteReplies = app.table("note_replies", {
   resolved: boolean("resolved").notNull().default(false),
   createdAt: created(),
 }, (t) => [index("note_replies_date").on(t.date, t.noteCode)]);
+
+/** A meal GT logs on the Food tab: which meal, what it was, and optional notes and rough grams. */
+export const mealLogs = app.table("meal_logs", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  slot: text("slot").notNull(), // breakfast | lunch | snack | dinner
+  title: text("title").notNull(),
+  details: text("details"),
+  carbsG: integer("carbs_g"),
+  proteinG: integer("protein_g"),
+  createdAt: created(),
+}, (t) => [index("meal_logs_date").on(t.date)]);
