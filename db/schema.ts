@@ -1,4 +1,4 @@
-import { bigint, boolean, date, doublePrecision, index, integer, jsonb, pgSchema, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, doublePrecision, index, integer, jsonb, pgSchema, primaryKey, serial, text, timestamp } from "drizzle-orm/pg-core";
 
 /** Everything the coach app owns lives in schema "app". Schema "garmin" belongs to the garmin-claude worker. */
 export const app = pgSchema("app");
@@ -132,3 +132,26 @@ export const jobRuns = app.table("job_runs", {
   detail: text("detail"),
   createdAt: created(),
 });
+
+/** One row per supplement taken per day (multivitamin, vitamin D, creatine). Unticking deletes the row. */
+export const supplementLogs = app.table("supplement_logs", {
+  date: date("date").notNull(),
+  item: text("item").notNull(),
+  takenAt: created(),
+}, (t) => [primaryKey({ columns: [t.date, t.item] })]);
+
+/**
+ * GT's reply to a coach note on a given day, and the coach's answer. The answer is rule-based today
+ * (source "rules"); the chat can later re-read these and answer properly.
+ */
+export const noteReplies = app.table("note_replies", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  noteCode: text("note_code").notNull(),
+  noteText: text("note_text").notNull(),
+  reply: text("reply").notNull(),
+  response: text("response"),
+  responseSource: text("response_source"), // rules | ai
+  resolved: boolean("resolved").notNull().default(false),
+  createdAt: created(),
+}, (t) => [index("note_replies_date").on(t.date, t.noteCode)]);

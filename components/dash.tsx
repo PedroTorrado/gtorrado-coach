@@ -1,6 +1,8 @@
 /** Dashboard building blocks: stat tiles, coach notes, progress bar and small SVG charts (server-rendered, no library). */
 import Link from "next/link";
 import type { Insight } from "@/lib/insights";
+import { repliesFor } from "@/lib/replies";
+import { NoteItem, type ReplyView } from "./notes";
 
 export type Tone = "good" | "warn" | "bad" | undefined;
 const toneClass = (t: Tone) => (t === "good" ? "text-good" : t === "warn" ? "text-warn" : t === "bad" ? "text-bad" : "");
@@ -19,32 +21,24 @@ export function Stats({ children }: { children: React.ReactNode }) {
   return <section className="grid grid-cols-2 gap-2">{children}</section>;
 }
 
-const DOT: Record<Insight["level"], { cls: string; label: string }> = {
-  good: { cls: "bg-good", label: "On track" },
-  info: { cls: "bg-[var(--muted)]", label: "Note" },
-  watch: { cls: "bg-warn", label: "Watch" },
-  act: { cls: "bg-bad", label: "Act" },
-};
-
-/** The section's live comments. Rule-based today; the same list can later be rewritten by the coach. */
-export function CoachNotes({ items, tab, updated }: { items: Insight[]; tab: string; updated?: string | null }) {
+/** The section's live comments. Rule-based today; GT can reply to any of them and the coach reconsiders. */
+export async function CoachNotes({ items, tab, updated, date, replies, title = "Coach notes", askLink = true }: {
+  items: Insight[]; tab: string; updated?: string | null; date: string;
+  replies?: Record<string, ReplyView[]>; title?: string; askLink?: boolean;
+}) {
+  const r: Record<string, ReplyView[]> = replies ?? await repliesFor([date]);
   return (
     <section className="card space-y-2">
       <div className="flex items-baseline justify-between">
-        <h2 className="font-semibold">Coach notes</h2>
+        <h2 className="font-semibold">{title}</h2>
         {updated && <span className="muted text-xs">updated {updated}</span>}
       </div>
       {items.length ? (
-        <ul className="space-y-2">
-          {items.map((i) => (
-            <li key={i.code} className="flex gap-2 text-sm">
-              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${DOT[i.level].cls}`} aria-hidden />
-              <span><span className="sr-only">{DOT[i.level].label}: </span>{i.text}</span>
-            </li>
-          ))}
+        <ul className="space-y-3">
+          {items.map((i) => <NoteItem key={i.code} note={i} date={date} replies={r[`${date}|${i.code}`] ?? []} />)}
         </ul>
       ) : <p className="muted text-sm">Nothing to flag yet. Notes appear here as data comes in.</p>}
-      <Link href={`/coach?tab=${tab}`} className="text-accent text-sm font-medium">Ask about this →</Link>
+      {askLink && <Link href={`/coach?tab=${tab}`} className="text-accent text-sm font-medium">Ask about this →</Link>}
     </section>
   );
 }

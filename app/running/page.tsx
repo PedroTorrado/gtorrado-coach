@@ -31,7 +31,7 @@ export default async function Running() {
         </div>
       </section>
 
-      <CoachNotes items={d.notes} tab="running" updated={updated} />
+      <CoachNotes date={d.today} items={d.notes} tab="running" updated={updated} />
 
       <Stats>
         <Stat label="This week" value={`${d.thisWeek.km} km`} sub={`of ${d.thisWeek.plannedKm} km planned · ${d.thisWeek.done}/${d.thisWeek.planned} runs`}

@@ -14,7 +14,7 @@ export default async function Food() {
         <p className="muted text-sm">Fuelling for the plan · no nuts</p>
       </header>
 
-      <CoachNotes items={d.notes} tab="nutrition" />
+      <CoachNotes date={d.today} items={d.notes} tab="nutrition" />
 
       <Stats>
         <Stat label="Carbs today" value={`${t.carbs[0]}${t.carbs[1] !== t.carbs[0] ? `-${t.carbs[1]}` : ""} g`} sub={t.typeLabel} />
