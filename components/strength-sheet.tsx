@@ -1,0 +1,165 @@
+"use client";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import type { Exercise, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
+
+type Time = 30 | 45 | 60;
+type Feel = "fresh" | "ok" | "tired";
+type Where = "gym" | "home";
+
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+const dayShort = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+const LEGS = ["lower", "full", "home-legs"];
+
+/** Trim and soften the workout from three quick answers. Pure, so it's easy to follow. */
+export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: Time; feel: Feel; where: Where }) {
+  const notes: string[] = [];
+  const light = a.feel === "tired" || w.day.light;
+  let ex: Exercise[] = a.where === "home" && !w.day.session?.startsWith("home") ? (LEGS.includes(w.day.session ?? "") ? home.legs : home.upper) : w.exercises;
+  if (a.where === "home" && !w.day.session?.startsWith("home")) notes.push("No gym: swapped to the home version with a band, a step and a backpack.");
+  ex = ex.map((e) => ({ ...e, target: light ? e.lightTarget : e.target }));
+  if (light) {
+    const before = ex.length;
+    ex = ex.filter((e) => e.target !== "Skip today");
+    notes.push(a.feel === "tired" ? "Feeling tired: 2 sets each, stop well short of failure" + (before > ex.length ? ", and no jumps." : ".") : "Light session to protect the next run.");
+  } else if (a.feel === "fresh") notes.push("Feeling fresh: go for the targets.");
+  if (a.time < 60) {
+    const cap = a.time === 30 ? 4 : 6;
+    const keep = [...ex].sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
+      if (a.time === 30 && e.priority === 3) return false;
+      if (a.time === 30 && e.priority === 2) return all.filter((z, j) => j < i && z.priority === 2).length < 1;
+      if (a.time === 45 && e.priority === 3) return all.filter((z, j) => j < i && z.priority === 3).length < 1;
+      return true;
+    }).slice(0, cap);
+    const dropped = ex.filter((e) => !keep.includes(e)).map((e) => e.name);
+    ex = ex.filter((e) => keep.includes(e));
+    if (dropped.length) notes.push(`${a.time} minutes: main lifts first, dropped ${dropped.join(", ")}.`);
+  }
+  const minutes = Math.round(8 + ex.length * (light ? 4.5 : 6));
+  return { exercises: ex, notes, minutes };
+}
+
+function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="muted text-xs font-medium">{label}</div>
+      <div className="seg grid gap-1 rounded-full p-1" style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}>
+        {options.map(([v, l]) => (
+          <button key={String(v)} type="button" onClick={() => onChange(v)} className={`rounded-full py-1.5 text-sm font-medium ${v === value ? "seg-on" : "muted"}`}>{l}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; onClose: () => void }) {
+  const start: Time = (w.minutes ?? 50) <= 35 ? 30 : (w.minutes ?? 50) <= 50 ? 45 : 60;
+  const [time, setTime] = useState<Time>(start);
+  const [feel, setFeel] = useState<Feel>(w.day.light ? "tired" : "ok");
+  const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");
+  const r = useMemo(() => adjust(w, home, { time, feel, where }), [w, home, time, feel, where]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", k); document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", k); document.body.style.overflow = ""; };
+  }, [onClose]);
+  // Portal to <body>: the page's entrance animation transforms <main>, which would trap a fixed overlay inside it.
+  return createPortal(
+    <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={`${w.day.title} workout`} onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-[var(--line)]" />
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="eyebrow">{dayName(w.day.date)} · about {r.minutes} min</div>
+            <h2 className="mt-0.5 text-2xl font-semibold">{where === "home" && !w.day.session?.startsWith("home") ? `Home: ${LEGS.includes(w.day.session ?? "") ? "legs + core" : "upper + core"}` : w.day.title}</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--card)] muted">✕</button>
+        </div>
+        {w.why.length > 0 && <div className="mt-2 space-y-0.5">{w.why.map((x) => <p key={x} className="muted text-sm">{x}</p>)}</div>}
+
+        <div className="mt-4 space-y-3">
+          <Segmented label="How long have you got?" value={time} onChange={setTime} options={[[30, "30 min"], [45, "45 min"], [60, "60+ min"]]} />
+          <Segmented label="How do you feel?" value={feel} onChange={setFeel} options={[["fresh", "Fresh"], ["ok", "OK"], ["tired", "Tired"]]} />
+          <Segmented label="Where?" value={where} onChange={setWhere} options={[["gym", "Gym"], ["home", "Home"]]} />
+        </div>
+
+        {r.notes.length > 0 && <div className="mt-4 space-y-0.5">{r.notes.map((x) => <p key={x} className="text-sm text-accent">{x}</p>)}</div>}
+        <ol className="mt-3 space-y-3">
+          {r.exercises.map((e, i) => (
+            <li key={e.name} className="flex gap-3">
+              <span className="muted w-5 shrink-0 pt-0.5 text-sm tabular-nums">{i + 1}</span>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{e.name}</div>
+                <div className="text-accent text-sm font-medium">{e.target}</div>
+                {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
+              </div>
+            </li>
+          ))}
+        </ol>
+        {r.exercises.length === 0 && <p className="muted mt-3 text-sm">No logged session of this type in Hevy yet, so follow the plan in Hevy.</p>}
+        <p className="muted mt-4 text-xs">Warm up 5-8 minutes first. Stop if anything hurts sharply. Not medical advice.</p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Today's card, My week (passed in) and the next 7 days. Tapping a session opens its workout. */
+export function StrengthPlanner({ plan, weekPicker }: { plan: StrengthPlan; weekPicker: ReactNode }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const t = plan.weeks.flatMap((x) => x.days).find((d) => d.date === plan.today)!;
+  const w = plan.workout;
+  const sel = open ? plan.workouts[open] : null;
+  return (
+    <>
+      {w ? (
+        <button type="button" onClick={() => setOpen(plan.today)} className="card block w-full space-y-2 text-left">
+          <div className="eyebrow">Today{w.minutes ? ` · about ${w.minutes} min` : ""}{w.day.light ? " · light" : ""}</div>
+          <h2 className="text-xl font-semibold">{w.day.title}</h2>
+          {w.why.map((x) => <p key={x} className="muted text-sm">{x}</p>)}
+          <ul className="space-y-1 pt-1 text-sm">
+            {w.exercises.slice(0, 4).map((e) => (
+              <li key={e.name} className="flex justify-between gap-3"><span>{e.name}</span><span className="muted shrink-0">{e.target}</span></li>
+            ))}
+          </ul>
+          <div className="text-accent pt-1 text-sm font-medium">See the full workout and adjust it →</div>
+        </button>
+      ) : (
+        <section className="card">
+          <div className="eyebrow">Today</div>
+          <h2 className="mt-1 text-xl font-semibold">{t.done ? `${t.done}: done ✓` : "No strength today"}</h2>
+          <p className="muted mt-1 text-sm">{t.done ? "Nice work. Rest the legs and refuel." : plan.next ? `Next: ${plan.next.title}, ${dayName(plan.next.date)}.` : "Nothing planned. Set your days in My week."}</p>
+        </section>
+      )}
+
+      {weekPicker}
+
+      <section className="card">
+        <h2 className="font-semibold">Next 7 days</h2>
+        <p className="muted text-xs">Tap a session to see the workout.</p>
+        <ul className="mt-2 divide-y line">
+          {plan.preview.map((d: PlanDay) => {
+            const tappable = !!plan.workouts[d.date];
+            const Row = tappable ? "button" : "div";
+            return (
+              <li key={d.date}>
+                <Row type={tappable ? "button" : undefined} onClick={tappable ? () => setOpen(d.date) : undefined} className="flex w-full items-start gap-3 py-2.5 text-left text-sm">
+                  <span className="muted w-10 shrink-0">{dayShort(d.date)}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className={d.session ? "font-medium" : "muted"}>{d.done ? `${d.done} ✓` : d.title ?? "No strength"}{d.light && !d.done ? " · light" : ""}</div>
+                    <div className="muted truncate text-xs">Run: {d.run ? d.run.title : "none"}</div>
+                    {d.why && !d.done && <div className="muted mt-0.5 text-xs">{d.why}</div>}
+                    {!d.done && d.flags[0] && <div className="text-warn mt-0.5 text-xs">{d.flags[0]}</div>}
+                  </div>
+                  {tappable && <span className="muted shrink-0 pt-0.5" aria-hidden>›</span>}
+                </Row>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {sel && <Sheet w={sel} home={plan.home} onClose={() => setOpen(null)} />}
+    </>
+  );
+}

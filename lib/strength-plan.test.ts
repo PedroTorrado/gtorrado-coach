@@ -70,3 +70,22 @@ describe("planWeek swaps", () => {
     expect([d[2].session, d[4].session]).toEqual(["lower", "upper"]);
   });
 });
+
+describe("planWeek rationale and weeks", () => {
+  it("sessions done last week don't count against next week", () => {
+    const next = addDays(MON, 7);
+    const d = planWeek({
+      start: next, today: MON, done: { [MON]: "Lower", [addDays(MON, 1)]: "Upper + Core" },
+      modes: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays(next, i), i === 0 || i === 2 ? "gym" : "off"])),
+      runs: { [next]: { title: "Over and Unders", kind: "threshold" } },
+    });
+    expect([d[0].session, d[2].session]).toEqual(["lower", "upper"]);
+    expect(d[0].why).toMatch(/Legs go on your gym day furthest from a hard run/);
+    expect(d.every((x) => !/Bonus/.test(x.why ?? ""))).toBe(true);
+  });
+  it("explains an upper day before the long run and a bonus day", () => {
+    const d = week({ 1: "gym", 4: "gym", 6: "gym" }, { 5: { title: "Long Run 23km", kind: "long" } }, { [MON]: "Lower" }, addDays(MON, 1));
+    expect(d[4]).toMatchObject({ session: "upper" });
+    expect(d[4].why).toMatch(/Long Run 23km/);
+  });
+});

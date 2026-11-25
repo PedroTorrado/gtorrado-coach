@@ -114,6 +114,17 @@ main > * > :nth-child(n+6) { animation-delay: .25s; }
 }
 a:active .quick-icon { transform: scale(.88); background: color-mix(in srgb, var(--c) 22%, var(--bg)); }
 
+/* Bottom sheet for a day's workout */
+.sheet-wrap { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .32); display: flex; align-items: flex-end; justify-content: center; animation: fade .25s var(--ease) both; }
+.sheet {
+  width: 100%; max-width: 36rem; max-height: 88vh; overflow-y: auto; background: var(--bg); border-radius: 28px 28px 0 0;
+  padding: 10px 20px calc(24px + env(safe-area-inset-bottom)); animation: sheet-up .4s var(--spring) both; box-shadow: 0 -10px 40px rgba(0, 0, 0, .12);
+}
+@keyframes fade { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+.seg { background: var(--card); }
+.seg-on { background: var(--bg); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+
 /* Game layer */
 .game-hero { background: var(--card); }
 .level-badge {
