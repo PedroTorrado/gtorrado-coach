@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { BadgeCase, LevelCard, Streaks } from "@/components/game";
 import { getGame } from "@/lib/game";
+import { getDayPlan, type DayPlan } from "@/lib/day-plan";
 import { DayCard } from "@/components/day";
+import { Hero, QuickActions } from "@/components/hero";
 import { repliesFor } from "@/lib/replies";
 import { getDayReviews } from "@/lib/review";
 import { getToday, type Baseline, type TodayData } from "@/lib/today";
@@ -45,27 +47,30 @@ function Segments({ segments }: { segments: RunnaSegment[] }) {
   );
 }
 
-function Meals({ t }: { t: TodayData }) {
-  const quality = t.nutrition.type === "quality";
-  const long = t.nutrition.type === "long";
-  const gym = t.strength.length > 0;
-  const rows = [
-    quality && ["Pre-run", "Plain bagel + honey, ~30 min before"],
-    ["Breakfast", long ? "Big carb breakfast after the run + protein hit 1" : "Protein hit 1 + carbs"],
-    long && ["During run", "30–60 g carbs/hour from ~45 min (gels: check labels)"],
-    ["Lunch", "Protein hit 2, carbs to plan"],
-    ["Snack", gym ? "Protein hit 3 + carbs, ~1–2 h before the gym" : "Protein hit 3"],
-    ["Dinner ~21:00", "Protein hit 4; nothing after"],
-  ].filter(Boolean) as [string, string][];
+function Meals({ plan }: { plan: DayPlan | null }) {
+  if (!plan) return <p className="muted mt-2 text-sm">Meal ideas aren't available right now. Open the Food tab to plan your day.</p>;
   return (
-    <ul className="mt-2 space-y-1 text-sm">
-      {rows.map(([k, v]) => <li key={k} className="flex justify-between gap-3"><span className="muted">{k}</span><span className="text-right">{v}</span></li>)}
+    <ul className="mt-3 space-y-2.5 text-sm">
+      {plan.rows.map((r) => {
+        const eaten = r.logged.length > 0;
+        const pick = r.options[0];
+        return (
+          <li key={r.key}>
+            <div className="flex items-baseline justify-between gap-3 text-xs">
+              <span className="muted">{r.label} · {r.when}</span>
+              <span className="muted shrink-0 tabular-nums">{r.carbsG} g C · {r.proteinG} g P</span>
+            </div>
+            <div className={`font-medium ${eaten ? "muted" : ""}`}>{eaten ? `✓ ${r.logged.map((m) => m.title).join(", ")}` : pick ? pick.title : "Something from your usual meals"}</div>
+          </li>
+        );
+      })}
+      {plan.duringRun && <li className="muted text-xs">During the run: {plan.duringRun}</li>}
     </ul>
   );
 }
 
 export default async function Today() {
-  const [t, game, days] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null)]);
+  const [t, game, days, plan] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null), getDayPlan().catch(() => null)]);
   const replies = days ? await repliesFor([days.today.date, days.yesterday.date]) : {};
   const r = t.readiness;
   return (
@@ -82,11 +87,8 @@ export default async function Today() {
         </Link>
       </header>
 
-      <div className="flex gap-2">
-        {t.races.map((x) => (
-          <div key={x.name} className="card !py-2 flex-1 text-sm"><span className="font-semibold">{x.daysToGo}</span> <span className="muted">days to {x.name}</span></div>
-        ))}
-      </div>
+      {game && (() => { const run = game.rings.find((x) => x.key === "run")!; return <Hero km={run.value} plannedKm={run.max} races={t.races} />; })()}
+      <QuickActions />
 
       {game && (
         <>
@@ -161,8 +163,8 @@ export default async function Today() {
           <div className="muted text-xs uppercase tracking-wide">Food · {t.nutrition.label}</div>
         </div>
         <p className="mt-1 text-lg font-semibold">{t.nutrition.carbsG[0]}{t.nutrition.carbsG[1] !== t.nutrition.carbsG[0] ? `–${t.nutrition.carbsG[1]}` : ""} g carbs · {t.nutrition.proteinG.join("–")} g protein</p>
-        <Meals t={t} />
-        <Link href={`/coach?tab=today&q=${encodeURIComponent("What should I eat today?")}`} className="text-accent mt-2 inline-block text-sm font-medium">Plan today's meals with the coach →</Link>
+        <Meals plan={plan} />
+        <Link href="/nutrition" className="text-accent mt-3 inline-block text-sm font-medium">More options and log a meal →</Link>
       </section>
 
       {(t.otherEvents.length > 0 || r?.steps !== null) && (
