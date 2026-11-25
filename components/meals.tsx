@@ -73,7 +73,7 @@ const str = (v: number | null | undefined) => (v == null ? "" : String(v));
 export function MealLog({ date, meals, menu, carbsTarget, proteinTarget, prefill }: MealLogProps & { prefill?: Prefill }) {
   const router = useRouter();
   const logged = new Set(meals.map((m) => m.slot));
-  const [slot, setSlot] = useState<MealSlot>(prefill?.slot ?? MEAL_SLOTS.find((s) => !logged.has(s.key) && s.key !== "snack")?.key ?? "snack");
+  const [slot, setSlot] = useState<MealSlot>(prefill?.slot ?? MEAL_SLOTS.find((s) => !logged.has(s.key) && ["breakfast", "lunch", "dinner"].includes(s.key))?.key ?? "snack");
   const [title, setTitle] = useState(prefill?.item?.title ?? prefill?.title ?? "");
   const [details, setDetails] = useState(prefill?.item?.details ?? "");
   const [carbs, setCarbs] = useState(str(prefill?.item?.carbsG));
@@ -143,11 +143,11 @@ export function MealLog({ date, meals, menu, carbsTarget, proteinTarget, prefill
       ) : <p className="muted text-sm">Nothing logged yet today.</p>}
 
       <div className="space-y-2 border-t line pt-3">
-        <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Which meal">
+        <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Which meal">
           {MEAL_SLOTS.map((s) => (
             <button key={s.key} type="button" role="radio" aria-checked={slot === s.key} onClick={() => { setSlot(s.key); setPicked(null); }}
               className={`rounded-lg border px-1 py-2 text-xs font-medium ${slot === s.key ? "border-accent bg-accent/10 text-accent" : "line"}`}>
-              {s.label}{logged.has(s.key) && s.key !== "snack" ? " ✓" : ""}
+              {s.label}{logged.has(s.key) && ["breakfast", "lunch", "dinner"].includes(s.key) ? " ✓" : ""}
             </button>
           ))}
         </div>

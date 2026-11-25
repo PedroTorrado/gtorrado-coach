@@ -36,6 +36,13 @@
       "when": 1795603061787,
       "tag": "0004_seed_menu",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795604422422,
+      "tag": "0005_menu_full_list",
+      "breakpoints": true
     }
   ]
 }
