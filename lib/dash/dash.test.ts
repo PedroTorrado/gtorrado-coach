@@ -38,7 +38,7 @@ describe("buildRunning", () => {
 });
 
 describe("buildStrength", () => {
-  it("dedupes days, tracks lifts and warns about legs before a long run", () => {
+  it("dedupes days and tracks lifts", () => {
     const acts: ActivitySummary[] = [
       { id: 1, type: "strength_training", start_local: "2026-11-09 20:11:30", description: "• Squat (Barbell): 3 sets · 80.0kg × 12" },
       { id: 2, type: "strength_training", start_local: "2026-11-18 19:44:16", description: "• Squat (Barbell): 20×12, 60×8, 85×5" },
@@ -48,7 +48,7 @@ describe("buildStrength", () => {
     const d = buildStrength("2026-11-23", acts, gym, [{ date: "2026-11-28", kind: "long", title: "22km Long Run" }]);
     expect(d.thisWeek).toMatchObject({ done: 1, planned: 2 });
     expect(d.lifts[0].points.map((p) => p.topKg)).toEqual([80, 85]);
-    expect(d.notes.find((n) => n.code === "gym-before-key-2026-11-27")?.level).toBe("watch");
+    expect(d.notes.some((n) => n.code.startsWith("gym-before-key"))).toBe(false); // the planner handles legs before key runs now
     expect(d.notes.some((n) => n.code === "gym-squat-up")).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "./dates";
-import { parseSession, planWeek, progress, todayWorkout } from "./strength-plan";
+import { parseSession, planWeek, progress, suggestFeel, todayWorkout } from "./strength-plan";
 
 const LOWER = "🏋️ Lower\n\n• Warm Up: 4min26s\n• Pogo Hops: 15, 15, 15\n• Dumbbell Step Up: 24×16, 24×18, 24×20\n• Squat (Barbell): 20×20, 60×10, 80×5\n• Copenhagen Plank: 1min5s, 1min5s\n\n— synced by hevy2garmin";
 const MON = "2026-11-23";
@@ -57,10 +57,11 @@ describe("planWeek", () => {
 describe("todayWorkout", () => {
   it("builds from the last same session and goes light after a short night", () => {
     const d = week({ 0: "gym", 3: "gym" })[0];
-    const w = todayWorkout(d, [{ id: 1, name: "Lower", start_local: "2026-11-18 19:00", description: LOWER, duration_min: 48 }], { sleepH: 5.4, hrvStatus: null, readiness: null })!;
+    const w = todayWorkout(d, [{ id: 1, name: "Lower", start_local: "2026-11-18 19:00", description: LOWER, duration_min: 48 }], { sleepH: 5.4, hrvStatus: null, readiness: null, bodyBattery: null })!;
     expect(w.day.title).toBe("Lower");
     expect(w.day.light).toBe(true);
-    expect(w.exercises.find((e) => e.name.startsWith("Squat"))!.target).toMatch(/^2 sets/);
+    expect(w.feel).toEqual({ feel: "tired", reason: "Suggested from your watch: 5.4 h sleep." });
+    expect(w.exercises.find((e) => e.name.startsWith("Squat"))!.lightTarget).toMatch(/^2 sets/);
   });
 });
 
@@ -68,5 +69,33 @@ describe("planWeek swaps", () => {
   it("a full-body session the day before the long run becomes upper", () => {
     const d = week({ 0: "gym", 2: "gym", 4: "gym" }, { 5: { title: "Long run", kind: "long" } }, { [MON]: "Upper + Core" }, addDays(MON, 2));
     expect([d[2].session, d[4].session]).toEqual(["lower", "upper"]);
+  });
+});
+
+describe("planWeek rationale and weeks", () => {
+  it("sessions done last week don't count against next week", () => {
+    const next = addDays(MON, 7);
+    const d = planWeek({
+      start: next, today: MON, done: { [MON]: "Lower", [addDays(MON, 1)]: "Upper + Core" },
+      modes: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays(next, i), i === 0 || i === 2 ? "gym" : "off"])),
+      runs: { [next]: { title: "Over and Unders", kind: "threshold" } },
+    });
+    expect([d[0].session, d[2].session]).toEqual(["lower", "upper"]);
+    expect(d[0].why).toMatch(/Legs go on your gym day furthest from a hard run/);
+    expect(d.every((x) => !/Bonus/.test(x.why ?? ""))).toBe(true);
+  });
+  it("explains an upper day before the long run and a bonus day", () => {
+    const d = week({ 1: "gym", 4: "gym", 6: "gym" }, { 5: { title: "Long Run 23km", kind: "long" } }, { [MON]: "Lower" }, addDays(MON, 1));
+    expect(d[4]).toMatchObject({ session: "upper" });
+    expect(d[4].why).toMatch(/Long Run 23km/);
+  });
+});
+
+describe("suggestFeel", () => {
+  it("suggests from Garmin data and says why", () => {
+    expect(suggestFeel({ sleepH: 7.6, hrvStatus: "BALANCED", readiness: 78, bodyBattery: 80 })?.feel).toBe("fresh");
+    expect(suggestFeel({ sleepH: 6.5, hrvStatus: "BALANCED", readiness: 55, bodyBattery: 50 })?.feel).toBe("ok");
+    expect(suggestFeel({ sleepH: 6.8, hrvStatus: "LOW", readiness: 30, bodyBattery: null })).toEqual({ feel: "tired", reason: "Suggested from your watch: HRV low, readiness 30." });
+    expect(suggestFeel({ sleepH: null, hrvStatus: null, readiness: null, bodyBattery: null })).toBeNull();
   });
 });

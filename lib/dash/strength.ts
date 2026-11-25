@@ -4,7 +4,6 @@ import { db, schema } from "@/db";
 import { addDays, londonDate } from "../dates";
 import { activities, type ActivitySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
-import { isQuality } from "../runna";
 import { inWeek, lastWeeks, shortDate, weekdayShort } from "../weeks";
 
 export const KEY_LIFTS = [
@@ -82,13 +81,7 @@ export function strengthNotes(d: StrengthDash, gym: GymEvent[], runPlan: { date:
       : { code: "gym-consistency", level: "watch", text: `${d.last4.done} of ${d.last4.planned} planned gym sessions done in the last 4 weeks. If time is tight, keep the lower-body session and drop upper.` });
   }
 
-  // A heavy leg day the day before a long run or quality session.
-  for (const g of gym.filter((x) => x.date >= d.today && x.date <= addDays(d.today, 7))) {
-    const nextDay = runPlan.find((r) => r.date === addDays(g.date, 1) && (r.kind === "long" || isQuality(r.kind)));
-    if (nextDay && /lower|leg|full/i.test(g.title)) {
-      out.push({ code: `gym-before-key-${g.date}`, level: "watch", text: `${g.title} on ${weekdayShort(g.date)} is the day before ${nextDay.title}. Keep it light (2 sets, no failure) or move it after the run.` });
-    }
-  }
+  // Leg days before key runs are handled by the planner (lib/strength-plan.ts), which follows My week.
 
   for (const l of d.lifts) {
     if (l.points.length < 2) continue;
@@ -99,9 +92,6 @@ export function strengthNotes(d: StrengthDash, gym: GymEvent[], runPlan: { date:
 
   if (d.watchOnly > 0) {
     out.push({ code: "gym-watch-only", level: "info", text: `${d.watchOnly} gym session${d.watchOnly > 1 ? "s" : ""} in the last 4 weeks came only from the watch, without the Hevy sets, so they're missing from the lift charts.` });
-  }
-  if (d.thisWeek.next) {
-    out.push({ code: "gym-next", level: "info", text: `Next gym session: ${d.thisWeek.next.title}, ${weekdayShort(d.thisWeek.next.date)} ${shortDate(d.thisWeek.next.date)}.` });
   }
   return byPriority(out);
 }
