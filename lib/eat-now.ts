@@ -9,7 +9,7 @@ import { addDays, londonDate } from "./dates";
 import { TZ } from "./env";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
 import { mealsOn, menu as loadMenu } from "./meals";
-import { slotLabel, type Meal, type MealSlot, type MenuItem } from "./meals-list";
+import { slotLabel, type MainSlot, type Meal, type MealSlot, type MenuItem } from "./meals-list";
 import { dayType, targets, type DayType } from "./nutrition";
 
 export type EatNowInput = {
@@ -34,8 +34,8 @@ export type EatNow = {
  * Items with no nutrition still show, after the ones that have it.
  */
 export function pickFromMenu(menu: MenuItem[], slot: MealSlot, carbsG: number, proteinG: number, mode: EatNow["mode"]): MenuItem[] {
-  // Before a run, fast carbs come from the snack list (bagel, toast, banana, rice cakes), not from breakfast.
-  const want = mode === "pre-run" ? ["snack"] : [slot];
+  // Before a run, fast carbs come from run fuel and snacks (bagel, toast, banana, rice cakes), not from breakfast.
+  const want: string[] = mode === "pre-run" ? ["fuel", "snack"] : [slot];
   const fits = menu.filter((m) => m.slot === null || want.includes(m.slot));
   const score = (m: MenuItem) => {
     if (m.carbsG == null && m.proteinG == null) return 1e6;
@@ -55,7 +55,7 @@ type Level = "high" | "normal" | "low";
 const level = (t: DayType): Level => (t === "rest" ? "low" : t === "easy" ? "normal" : "high");
 
 /** Nut-free ideas. No peanut butter, granola, pesto, satay, marzipan or nut milks. */
-const IDEAS: Record<MealSlot, Record<Level, string[]>> = {
+const IDEAS: Record<MainSlot, Record<Level, string[]>> = {
   breakfast: {
     high: ["Porridge made with milk, a sliced banana and honey", "Two bagels with jam and a Greek yoghurt", "Pancakes with maple syrup, berries and a glass of milk"],
     normal: ["Porridge with milk, berries and a spoon of honey", "Scrambled eggs on two slices of sourdough", "Greek yoghurt with banana and oats"],
@@ -82,7 +82,7 @@ const PRE_RUN = ["A banana", "White toast or a bagel with jam or honey", "Rice c
 const RECOVERY_RUN = ["Chocolate milk and a bagel", "Greek yoghurt with banana and honey", "Eggs on toast with a glass of orange juice", "Rice bowl with chicken if it's a mealtime"];
 const RECOVERY_GYM = ["Greek yoghurt or skyr with fruit", "Chicken wrap", "Eggs on toast", "A protein shake (nut-free brand) and a banana"];
 
-function slotFor(nowMin: number): MealSlot | "late" {
+function slotFor(nowMin: number): MainSlot | "late" {
   if (nowMin < 5 * 60) return "late";
   if (nowMin < 10 * 60 + 30) return "breakfast";
   if (nowMin < 11 * 60 + 45) return "snack";
@@ -102,7 +102,7 @@ function core(x: EatNowInput): Omit<EatNow, "fromMenu"> {
 
   // Which meal this is. A main meal already logged turns into a snack.
   const bySlot = slotFor(x.nowMin);
-  let slot: MealSlot = bySlot === "late" ? "snack" : bySlot;
+  let slot: MainSlot = bySlot === "late" ? "snack" : bySlot;
   if (slot !== "snack" && logged.has(slot)) slot = "snack";
 
   // Grams for this one: a quarter of the day's carbs for a main meal, half that for a snack,

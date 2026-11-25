@@ -1,5 +1,5 @@
 /** Meals GT logs on the Food tab. */
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { TZ } from "./env";
 import type { Meal, MealSlot, MenuItem, Nutrition } from "./meals-list";
@@ -26,7 +26,7 @@ export async function addMeal(m: NewMeal) {
 }
 
 export async function menu(): Promise<MenuItem[]> {
-  const rows = await db().select().from(schema.menuItems).orderBy(asc(schema.menuItems.title)).catch(() => []);
+  const rows = await db().select().from(schema.menuItems).orderBy(sql`${schema.menuItems.kcal} desc nulls last`, asc(schema.menuItems.title)) // full meals first, extras last.catch(() => []);
   return rows.map((r) => ({ id: r.id, slot: (r.slot as MealSlot | null) ?? null, title: r.title, details: r.details, carbsG: r.carbsG, proteinG: r.proteinG, fatG: r.fatG, kcal: r.kcal }));
 }
 

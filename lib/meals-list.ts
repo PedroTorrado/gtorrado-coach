@@ -4,8 +4,12 @@ export const MEAL_SLOTS = [
   { key: "lunch", label: "Lunch" },
   { key: "snack", label: "Snack" },
   { key: "dinner", label: "Dinner" },
+  { key: "fuel", label: "Run fuel" }, // before and during runs: bagel, gels, Lucozade
+  { key: "drink", label: "Drinks" }, // coffee, kefir drink, beer, wine
 ] as const;
 export type MealSlot = (typeof MEAL_SLOTS)[number]["key"];
+/** The four meals the day is planned around; fuel and drinks are logged but not planned as meals. */
+export type MainSlot = "breakfast" | "lunch" | "snack" | "dinner";
 export const isMealSlot = (k: string): k is MealSlot => MEAL_SLOTS.some((s) => s.key === k);
 export const slotLabel = (k: string) => MEAL_SLOTS.find((s) => s.key === k)?.label ?? k;
 
