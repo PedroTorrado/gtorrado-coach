@@ -13,7 +13,7 @@ export default async function Food() {
   return (
     <div className="space-y-3 pb-6">
       <header>
-        <h1 className="text-2xl font-semibold">Food</h1>
+        <h1 className="large-title">Food</h1>
         <p className="muted text-sm">Fuelling for the plan · no nuts</p>
       </header>
 

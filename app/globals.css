@@ -1,62 +1,78 @@
 @import "tailwindcss";
 
 @theme {
-  --color-accent: #ea580c;
-  --color-good: #16a34a;
-  --color-warn: #d97706;
-  --color-bad: #dc2626;
-  --color-ring-gym: #2563eb;
-  --color-ring-sleep: #7c3aed;
+  --color-accent: #ff7a00;
+  --color-good: #34c759;
+  --color-warn: #ff9f0a;
+  --color-bad: #ff3b30;
+  --color-ring-gym: #32ade6;
+  --color-ring-sleep: #5e5ce6;
 }
 
+/* Apple-style: Health app in light mode, Fitness app in dark mode (follows the phone's setting). */
 :root {
-  --bg: #f6f5f3;
+  --bg: #f2f2f7;
   --card: #ffffff;
-  --ink: #18181b;
-  --muted: #6b6b73;
-  --line: #e7e5e4;
+  --fill: #f2f2f7; /* inset rows inside a card */
+  --ink: #000000;
+  --muted: #8a8a8e;
+  --line: rgba(60, 60, 67, 0.14);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0b0b0c;
-    --card: #17171a;
-    --ink: #f4f4f5;
-    --muted: #a1a1aa;
-    --line: #2a2a2e;
+    --bg: #000000;
+    --card: #1c1c1e;
+    --fill: #2c2c2e;
+    --ink: #ffffff;
+    --muted: #98989f;
+    --line: #38383a;
+    --color-accent: #fa114f;
+    --color-good: #30d158;
+    --color-warn: #ffd60a;
+    --color-bad: #ff453a;
+    --color-ring-gym: #a6ff00;
+    --color-ring-sleep: #00e5ff;
     color-scheme: dark;
   }
 }
 
 html, body { background: var(--bg); color: var(--ink); }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
 }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.large-title { font-size: 34px; line-height: 1.1; font-weight: 700; letter-spacing: -0.022em; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+h2 { font-size: 19px; letter-spacing: -0.015em; }
+.card { background: var(--card); border-radius: 22px; padding: 16px 18px; }
 .muted { color: var(--muted); }
 .line { border-color: var(--line); }
+.bg-\[var\(--bg\)\] { background: var(--fill); }
+button, a { transition: transform .15s ease, opacity .15s ease; }
+button:active:not(:disabled) { transform: scale(0.97); opacity: .85; }
+.tab-bar { background: color-mix(in srgb, var(--card) 80%, transparent); border-top: 0.5px solid var(--line); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
 
 /* Game layer */
-.game-hero { background: linear-gradient(135deg, color-mix(in oklab, var(--color-accent) 10%, var(--card)), var(--card) 60%); }
+.game-hero { background: var(--card); }
 .level-badge {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  width: 56px; height: 56px; flex-shrink: 0; border-radius: 16px; color: #fff;
-  background: linear-gradient(160deg, #fb923c, var(--color-accent) 55%, #c2410c);
-  box-shadow: 0 4px 14px color-mix(in oklab, var(--color-accent) 35%, transparent);
+  width: 56px; height: 56px; flex-shrink: 0; border-radius: 18px; color: #fff;
+  background: linear-gradient(160deg, color-mix(in oklab, var(--color-accent) 70%, #fff), var(--color-accent));
 }
-.xp-fill { background: linear-gradient(90deg, #fb923c, var(--color-accent)); transition: width .6s ease; }
+.xp-fill { background: linear-gradient(90deg, color-mix(in oklab, var(--color-accent) 70%, #fff), var(--color-accent)); transition: width .6s ease; }
 .ring-fill { transition: stroke-dasharray .8s ease; }
 .streak-chip {
   display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
-  padding: 5px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+  padding: 6px 12px; border-radius: 999px; background: var(--card);
 }
-.streak-hot { border-color: color-mix(in oklab, var(--color-accent) 45%, var(--line)); background: color-mix(in oklab, var(--color-accent) 8%, var(--card)); }
+.streak-hot { background: color-mix(in oklab, var(--color-accent) 14%, var(--card)); }
 .badge {
   display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center;
-  padding: 8px 4px; border-radius: 12px; border: 1px solid var(--line); min-width: 0;
+  padding: 10px 4px; border-radius: 16px; background: var(--fill); min-width: 0;
 }
-.badge-earned { background: color-mix(in oklab, var(--color-accent) 9%, var(--card)); border-color: color-mix(in oklab, var(--color-accent) 35%, var(--line)); }
+.badge-earned { background: color-mix(in oklab, var(--color-accent) 12%, var(--card)); }
 .badge-locked > span:first-child { filter: grayscale(1); opacity: .35; }
-@media (prefers-reduced-motion: reduce) { .xp-fill, .ring-fill { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .xp-fill, .ring-fill, button, a { transition: none; } button:active { transform: none; } }

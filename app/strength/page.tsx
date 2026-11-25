@@ -14,7 +14,7 @@ export default async function Strength() {
   return (
     <div className="space-y-3 pb-6">
       <header>
-        <h1 className="text-2xl font-semibold">Strength</h1>
+        <h1 className="large-title">Strength</h1>
         <p className="muted text-sm">2027 London Strength Plan, logged in Hevy</p>
       </header>
       {game && <StreakChip s={game.streaks.find((x) => x.key === "gym")!} />}

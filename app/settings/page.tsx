@@ -21,7 +21,7 @@ export default async function Settings() {
   ]);
   return (
     <div className="space-y-3 pb-6">
-      <h1 className="text-2xl font-semibold">Settings</h1>
+      <h1 className="large-title">Settings</h1>
 
       <section className="card space-y-2">
         <h2 className="font-semibold">Morning briefing</h2>

@@ -25,8 +25,8 @@ export function TabBar() {
           </svg>
         </Link>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t line backdrop-blur-md"
-        style={{ background: "color-mix(in srgb, var(--card) 88%, transparent)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav className="tab-bar fixed inset-x-0 bottom-0 z-10"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <ul className="mx-auto flex max-w-xl justify-around">
           {TABS.map((t) => {
             const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
