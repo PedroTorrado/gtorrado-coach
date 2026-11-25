@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { DayPlan, PlanRow } from "@/lib/day-plan";
 import type { EatNow } from "@/lib/eat-now";
 import { MEAL_SLOTS, nutritionLine, slotLabel, type Meal, type MealSlot, type MenuItem } from "@/lib/meals-list";
 
@@ -201,16 +202,112 @@ export function MealLog({ date, meals, menu, carbsTarget, proteinTarget, prefill
   );
 }
 
-/** Button + log together, so "Log this" on a suggestion fills the form. */
+type OnPick = (slot: MealSlot, title: string, item?: MenuItem) => void;
+
+/** "Plan my day": the whole day meal by meal, or one meal at a time. */
+export function DayPlanCard({ onPick }: { onPick?: OnPick }) {
+  const [plan, setPlan] = useState<DayPlan | null>(null);
+  const [only, setOnly] = useState<PlanRow["key"] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function load(focus: PlanRow["key"] | null) {
+    setBusy(true); setErr(""); setOnly(focus);
+    try {
+      const r = await fetch("/api/day-plan", { cache: "no-store" });
+      if (!r.ok) throw new Error();
+      setPlan(await r.json());
+    } catch { setErr("Couldn't build the plan. Check your connection and try again."); }
+    finally { setBusy(false); }
+  }
+
+  const ASK: { key: PlanRow["key"]; label: string }[] = [
+    { key: "breakfast", label: "Breakfast" }, { key: "lunch", label: "Lunch" }, { key: "snack", label: "Snack" },
+    { key: "dinner", label: "Dinner" }, { key: "pre-run", label: "Before my run" },
+  ];
+  const rows = plan ? plan.rows.filter((r) => !only || r.key === only) : [];
+
+  return (
+    <section className="card space-y-3">
+      <button type="button" onClick={() => load(null)} disabled={busy}
+        className="w-full rounded-xl border-2 border-accent px-4 py-3 text-base font-semibold text-accent disabled:opacity-60">
+        {busy && !only ? "Planning…" : "What should I eat today?"}
+      </button>
+      <div className="space-y-1">
+        <p className="muted text-xs">Or ask about one meal:</p>
+        <div className="flex flex-wrap gap-1.5">
+          {ASK.map((a) => (
+            <button key={a.key} type="button" onClick={() => load(a.key)} aria-pressed={only === a.key}
+              className={`rounded-full border px-3 py-1 text-xs font-medium ${only === a.key ? "border-accent bg-accent/10 text-accent" : "line"}`}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {err && <p className="text-bad text-sm">{err}</p>}
+      {plan && (
+        <div className="space-y-3" aria-live="polite">
+          {!only && (
+            <>
+              <ul className="muted space-y-1 text-sm">{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>
+              <p className="text-sm font-medium tabular-nums">Plan total: ~{plan.totals.carbsG} g carbs · ~{plan.totals.proteinG} g protein</p>
+            </>
+          )}
+          {only && rows.length === 0 && <p className="muted text-sm">{only === "pre-run" ? "No run that needs fuelling before it today. Easy runs under 75 min are fine fasted." : "Nothing to plan for that meal."}</p>}
+          <ol className="space-y-3">
+            {rows.map((r) => <PlanRowView key={`${only ?? "all"}-${r.key}`} row={r} open={!!only} onPick={onPick} />)}
+          </ol>
+          {plan.duringRun && (!only || only === "pre-run") && <p className="rounded-lg bg-[var(--bg)] p-3 text-sm"><span aria-hidden>🏃 </span>{plan.duringRun}</p>}
+          <p className="muted text-xs">Picked from your menu. All nut-free; check labels on anything new.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PlanRowView({ row, open, onPick }: { row: PlanRow; open: boolean; onPick?: OnPick }) {
+  const [more, setMore] = useState(open);
+  const shown = more ? row.options : row.options.slice(0, 1);
+  return (
+    <li className="space-y-1.5 border-t line pt-3 first:border-0 first:pt-0">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-semibold">{row.label} <span className="muted text-xs font-normal">{row.when}</span></span>
+        <span className="muted shrink-0 text-xs tabular-nums">{row.logged.length ? "logged" : `~${row.carbsG} g C · ${row.proteinG} g P`}</span>
+      </div>
+      {row.logged.length > 0 ? (
+        <p className="text-good text-sm">✓ {row.logged.map((m) => m.title).join(", ")}</p>
+      ) : (
+        <>
+          {row.why.map((w) => <p key={w} className="muted text-xs">{w}</p>)}
+          <ul className="space-y-1.5">
+            {shown.map((m, i) => (
+              <li key={m.id} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${i === 0 ? "bg-accent/10" : "bg-[var(--bg)]"}`}>
+                <span className="min-w-0 flex-1"><span className="font-medium">{m.title}</span>
+                  {nutritionLine(m) && <span className="muted block text-xs tabular-nums">{nutritionLine(m)}</span>}</span>
+                {onPick && <button type="button" onClick={() => onPick(row.logSlot, m.title, m)} className="shrink-0 text-accent text-xs font-medium">Log this</button>}
+              </li>
+            ))}
+          </ul>
+          {row.options.length > 1 && !more && <button type="button" onClick={() => setMore(true)} className="text-accent text-xs font-medium">{row.options.length - 1} more options</button>}
+          {row.options.length === 0 && <p className="muted text-sm">Nothing in your menu fits yet. Add your usual {row.label.toLowerCase()} with &quot;Save to my menu&quot;.</p>}
+        </>
+      )}
+    </li>
+  );
+}
+
+/** Buttons + log together, so "Log this" on a suggestion fills the form. */
 export function FoodNow(props: MealLogProps) {
   const [key, setKey] = useState(0);
   const [prefill, setPrefill] = useState<Prefill>(null);
+  const onPick: OnPick = (slot, title, item) => {
+    setPrefill({ slot, title, item }); setKey((k) => k + 1);
+    setTimeout(() => document.getElementById("meal-title")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+  };
   return (
     <>
-      <EatNowButton onPick={(slot, title, item) => {
-        setPrefill({ slot, title, item }); setKey((k) => k + 1);
-        setTimeout(() => document.getElementById("meal-title")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
-      }} />
+      <EatNowButton onPick={onPick} />
+      <DayPlanCard onPick={onPick} />
       <MealLog key={key} {...props} prefill={prefill} />
     </>
   );
