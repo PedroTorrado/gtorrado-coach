@@ -9,14 +9,14 @@ const RING_COLOR: Record<Ring["key"], string> = {
 };
 
 function RingSvg({ ring, size = 76 }: { ring: Ring; size?: number }) {
-  const r = size / 2 - 7, c = 2 * Math.PI * r;
+  const r = size / 2 - 4;
   const pct = Math.max(0, Math.min(1, ring.value / ring.max));
   const closed = ring.value >= ring.max;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--line)" strokeWidth={9} />
-      {pct > 0 && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={RING_COLOR[ring.key]} strokeWidth={9} strokeLinecap="round"
-        strokeDasharray={`${c * pct} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} className="ring-fill" />}
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={5} />
+      {pct > 0 && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={RING_COLOR[ring.key]} strokeWidth={5} strokeLinecap="round"
+        pathLength={100} strokeDasharray={`${pct * 100} 100`} transform={`rotate(-90 ${size / 2} ${size / 2})`} className="ring-fill" />}
       <text x="50%" y="50%" textAnchor="middle" dominantBaseline="central" fontSize={closed ? 20 : 14} fontWeight={600} fill="var(--ink)">
         {closed ? "✓" : `${Math.round(pct * 100)}%`}
       </text>

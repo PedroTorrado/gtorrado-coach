@@ -32,7 +32,7 @@ export function TabBar() {
             const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
             return (
               <li key={t.href}>
-                <Link href={t.href} className={`flex w-16 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "muted"}`}>
+                <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex w-16 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "muted"}`}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon} /></svg>
                   {t.label}
                 </Link>
