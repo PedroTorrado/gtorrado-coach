@@ -1,11 +1,14 @@
 import { BarChart, ChartCard, CoachNotes, LineChart, Stat, Stats } from "@/components/dash";
+import { FoodNow } from "@/components/meals";
 import { getFood } from "@/lib/dash/food";
+import { mealsOn } from "@/lib/meals";
 import { shortDate, weekdayShort } from "@/lib/weeks";
 
 export const dynamic = "force-dynamic";
 
 export default async function Food() {
   const d = await getFood();
+  const meals = await mealsOn(d.today);
   const t = d.week[0];
   return (
     <div className="space-y-3 pb-6">
@@ -14,7 +17,9 @@ export default async function Food() {
         <p className="muted text-sm">Fuelling for the plan · no nuts</p>
       </header>
 
-      <CoachNotes items={d.notes} tab="nutrition" />
+      <FoodNow date={d.today} meals={meals} carbsTarget={d.week[0].carbs} proteinTarget={[130, 150]} />
+
+      <CoachNotes date={d.today} items={d.notes} tab="nutrition" />
 
       <Stats>
         <Stat label="Carbs today" value={`${t.carbs[0]}${t.carbs[1] !== t.carbs[0] ? `-${t.carbs[1]}` : ""} g`} sub={t.typeLabel} />
@@ -40,7 +45,7 @@ export default async function Food() {
         <LineChart unit="kg" decimals={1} data={d.weight} />
       </ChartCard>
 
-      <p className="muted text-xs">Meal logging and Ocado lists come in phase 2. Not medical advice.</p>
+      <p className="muted text-xs">Ocado lists come in phase 2. Not medical advice.</p>
     </div>
   );
 }

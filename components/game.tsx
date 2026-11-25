@@ -74,7 +74,7 @@ export function Streaks({ streaks }: { streaks: Streak[] }) {
 }
 
 const ICON: Record<string, string> = {
-  half: "🥈", thirty: "🏔️", fast10: "⚡", perfect: "⭐", "big-week": "🚀", twenty: "💪", iron: "🏋️", sleeper: "🌙",
+  half: "🥈", stacked: "💊", thirty: "🏔️", fast10: "⚡", perfect: "⭐", "big-week": "🚀", twenty: "💪", iron: "🏋️", sleeper: "🌙",
 };
 
 export function BadgeCase({ badges }: { badges: Badge[] }) {
@@ -85,7 +85,7 @@ export function BadgeCase({ badges }: { badges: Badge[] }) {
         <h2 className="font-semibold">Badges</h2>
         <span className="muted text-xs">{earned} of {badges.length} earned</span>
       </div>
-      <ul className="grid grid-cols-4 gap-2">
+      <ul className="grid grid-cols-3 gap-2">
         {badges.map((b) => (
           <li key={b.key} className={`badge ${b.earned ? "badge-earned" : "badge-locked"}`} title={b.desc}>
             <span className="text-2xl" aria-hidden>{ICON[b.key] ?? "🏅"}</span>

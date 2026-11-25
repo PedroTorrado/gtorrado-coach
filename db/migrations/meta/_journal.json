@@ -8,6 +8,20 @@
       "when": 1795100711265,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795537578730,
+      "tag": "0001_supplements_and_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795543904439,
+      "tag": "0002_meal_logs",
+      "breakpoints": true
     }
   ]
 }

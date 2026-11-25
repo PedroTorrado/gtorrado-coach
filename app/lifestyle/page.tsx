@@ -19,7 +19,7 @@ export default async function Life() {
       </header>
       {game && <StreakChip s={game.streaks.find((x) => x.key === "sleep")!} />}
 
-      <CoachNotes items={d.notes} tab="lifestyle" updated={updated} />
+      <CoachNotes date={d.today} items={d.notes} tab="lifestyle" updated={updated} />
 
       <Stats>
         <Stat label="Sleep" value={`${fmt(d.s7.sleep, 1)} h`} sub={`7-day avg · 4 wk ${fmt(d.s28.sleep, 1)}`}
@@ -49,7 +49,7 @@ export default async function Life() {
           {d.trips.map((t) => <p key={t.startDate + t.title} className="text-sm">{t.title} <span className="muted">· {shortDate(t.startDate)}{t.endDate !== t.startDate ? `-${shortDate(t.endDate)}` : ""}</span></p>)}
         </section>
       )}
-      {game && <BadgeCase badges={game.badges.filter((b) => ["sleeper"].includes(b.key))} />}
+      {game && <BadgeCase badges={game.badges.filter((b) => ["sleeper", "stacked"].includes(b.key))} />}
     </div>
   );
 }

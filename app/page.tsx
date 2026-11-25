@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { BadgeCase, LevelCard, Streaks } from "@/components/game";
 import { getGame } from "@/lib/game";
+import { DayCard } from "@/components/day";
+import { repliesFor } from "@/lib/replies";
+import { getDayReviews } from "@/lib/review";
 import { getToday, type Baseline, type TodayData } from "@/lib/today";
 import type { RunnaSegment } from "@/db/schema";
 
@@ -62,7 +65,8 @@ function Meals({ t }: { t: TodayData }) {
 }
 
 export default async function Today() {
-  const [t, game] = await Promise.all([getToday(), getGame().catch(() => null)]);
+  const [t, game, days] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null)]);
+  const replies = days ? await repliesFor([days.today.date, days.yesterday.date]) : {};
   const r = t.readiness;
   return (
     <div className="space-y-3 pb-6">
@@ -89,9 +93,9 @@ export default async function Today() {
 
       {t.briefing && <div className="card border-l-4 !border-l-accent whitespace-pre-line text-[15px]">{t.briefing.text}</div>}
 
-      {t.flags.length > 0 && (
+      {t.flags.some((f) => f.code !== "short-sleep") && (
         <div className="card space-y-2">
-          {t.flags.map((f) => (
+          {t.flags.filter((f) => f.code !== "short-sleep").map((f) => (
             <p key={f.code} className={`text-sm ${f.level === "warn" ? "text-warn" : f.level === "stop" ? "text-bad" : "muted"}`}>
               {f.level === "info" ? "ℹ︎" : "⚠︎"} {f.text}
             </p>
@@ -101,6 +105,9 @@ export default async function Today() {
           )}
         </div>
       )}
+
+      {days && <DayCard title="Today" review={days.today} replies={replies} emptyText="Nothing recorded yet today. Commentary appears here once your watch syncs a workout." />}
+      {days && <DayCard title="Yesterday" review={days.yesterday} replies={replies} emptyText="No workouts yesterday: a rest day." />}
 
       {r ? (
         <section className="grid grid-cols-2 gap-2">

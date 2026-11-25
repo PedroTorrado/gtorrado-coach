@@ -19,7 +19,7 @@ export default async function Strength() {
       </header>
       {game && <StreakChip s={game.streaks.find((x) => x.key === "gym")!} />}
 
-      <CoachNotes items={d.notes} tab="strength" updated={updated} />
+      <CoachNotes date={d.today} items={d.notes} tab="strength" updated={updated} />
 
       <Stats>
         <Stat label="This week" value={`${d.thisWeek.done} of ${d.thisWeek.planned}`} sub="sessions done"
