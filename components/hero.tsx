@@ -25,16 +25,16 @@ export function Hero({ km, plannedKm, races }: { km: number; plannedKm: number; 
   const pct = plannedKm > 0 ? Math.min(100, Math.round((km / plannedKm) * 100)) : 0;
   return (
     <section className="hero">
-      <div className="text-sm font-medium opacity-85">This week</div>
+      <div className="text-sm font-medium hero-sub">This week</div>
       <div className="mt-1 flex items-baseline gap-1.5">
         <span className="text-[52px] font-semibold leading-none tracking-tight tabular-nums"><CountUp to={km} decimals={1} /></span>
-        <span className="text-xl font-medium opacity-85">km</span>
+        <span className="text-xl font-medium hero-sub">km</span>
       </div>
-      <div className="mt-1 text-sm opacity-85">of {plannedKm} km planned · {pct}%</div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/25"><div className="hero-bar h-full rounded-full bg-white" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-1 text-sm hero-sub">of {plannedKm} km planned · {pct}%</div>
+      <div className="hero-track mt-3 h-1.5 overflow-hidden rounded-full"><div className="hero-bar h-full rounded-full" style={{ width: `${pct}%` }} /></div>
       <div className="mt-4 flex flex-wrap gap-2">
         {races.map((r) => (
-          <span key={r.name} className="rounded-full bg-white/20 px-3 py-1 text-xs font-medium backdrop-blur">
+          <span key={r.name} className="hero-pill rounded-full px-3 py-1 text-xs font-medium backdrop-blur">
             <span className="tabular-nums font-semibold"><CountUp to={r.daysToGo} /></span> days to {r.name}
           </span>
         ))}
