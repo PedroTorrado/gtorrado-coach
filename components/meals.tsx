@@ -89,7 +89,8 @@ export function MealLog({ date, meals, menu, carbsTarget, proteinTarget, prefill
   const sum = (k: "carbsG" | "proteinG" | "kcal") => meals.reduce((s, m) => s + (m[k] ?? 0), 0);
   const anyGrams = meals.some((m) => m.carbsG != null || m.proteinG != null || m.kcal != null);
   const grams = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.round(Number(v))));
-  const options = menu.filter((m) => m.slot === slot || m.slot === null);
+  // This meal's own items first, then the any-time ones (banana and the like).
+  const options = [...menu.filter((m) => m.slot === slot), ...menu.filter((m) => m.slot === null)];
 
   function pick(m: MenuItem) {
     if (picked === m.id) { setPicked(null); setTitle(""); setDetails(""); setCarbs(""); setProtein(""); setFat(""); setKcal(""); return; }

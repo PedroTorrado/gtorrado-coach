@@ -54,10 +54,15 @@ describe("suggestEatNow", () => {
     expect(s.carbsG).toBeLessThanOrEqual(140);
   });
 
-  it("is gentle late at night after dinner", () => {
-    const s = suggestEatNow({ ...base, nowMin: 22 * 60 + 30, meals: [{ slot: "dinner", time: "19:30", title: "Salmon", carbsG: null, proteinG: null }] });
+  it("says nothing to eat late after dinner (no food before bed)", () => {
+    const s = suggestEatNow({ ...base, nowMin: 23 * 60, meals: [{ slot: "dinner", time: "21:15", title: "Salmon", carbsG: null, proteinG: null }] });
     expect(s.mode).toBe("late");
-    expect(s.carbsG).toBe(0);
+    expect(s.ideas).toEqual([]);
+    expect(s.fromMenu).toEqual([]);
+  });
+
+  it("still counts 9:30 pm as dinner time", () => {
+    expect(suggestEatNow({ ...base, nowMin: 21 * 60 + 30 }).slot).toBe("dinner");
   });
 
   it("never suggests nuts", () => {
@@ -81,8 +86,8 @@ describe("pickFromMenu", () => {
     expect(pickFromMenu(menu, "dinner", 95, 35, "meal").map((m) => m.id)).toEqual([1, 2, 4]);
     expect(pickFromMenu([...menu.slice(0, 1), menu[4]], "dinner", 95, 35, "meal").map((m) => m.id)).toEqual([1, 5]);
   });
-  it("avoids fatty items before a run", () => {
-    const m = [item(1, "breakfast", "Fry-up", 50, 30, 40), item(2, "breakfast", "Toast and jam", 70, 8, 3)];
+  it("picks light snack-list carbs before a run", () => {
+    const m = [item(1, "breakfast", "Porridge", 75, 26, 6), item(3, "snack", "Biltong snack", 70, 17, 4), item(2, "snack", "Toast and jam", 70, 8, 3)];
     expect(pickFromMenu(m, "breakfast", 75, 0, "pre-run")[0].id).toBe(2);
   });
   it("comes through suggestEatNow", () => {
