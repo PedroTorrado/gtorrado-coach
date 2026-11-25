@@ -1,10 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { Exercise, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
+import type { Exercise, Feel, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
 
 type Time = 30 | 45 | 60;
-type Feel = "fresh" | "ok" | "tired";
 type Where = "gym" | "home";
 
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
@@ -14,7 +13,7 @@ const LEGS = ["lower", "full", "home-legs"];
 /** Trim and soften the workout from three quick answers. Pure, so it's easy to follow. */
 export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: Time; feel: Feel; where: Where }) {
   const notes: string[] = [];
-  const light = a.feel === "tired" || w.day.light;
+  const light = a.feel === "tired" || w.planLight;
   let ex: Exercise[] = a.where === "home" && !w.day.session?.startsWith("home") ? (LEGS.includes(w.day.session ?? "") ? home.legs : home.upper) : w.exercises;
   if (a.where === "home" && !w.day.session?.startsWith("home")) notes.push("No gym: swapped to the home version with a band, a step and a backpack.");
   ex = ex.map((e) => ({ ...e, target: light ? e.lightTarget : e.target }));
@@ -55,7 +54,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
 function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; onClose: () => void }) {
   const start: Time = (w.minutes ?? 50) <= 35 ? 30 : (w.minutes ?? 50) <= 50 ? 45 : 60;
   const [time, setTime] = useState<Time>(start);
-  const [feel, setFeel] = useState<Feel>(w.day.light ? "tired" : "ok");
+  const [feel, setFeel] = useState<Feel>(w.feel?.feel ?? "ok");
   const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");
   const r = useMemo(() => adjust(w, home, { time, feel, where }), [w, home, time, feel, where]);
   useEffect(() => {
@@ -79,7 +78,10 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
 
         <div className="mt-4 space-y-3">
           <Segmented label="How long have you got?" value={time} onChange={setTime} options={[[30, "30 min"], [45, "45 min"], [60, "60+ min"]]} />
-          <Segmented label="How do you feel?" value={feel} onChange={setFeel} options={[["fresh", "Fresh"], ["ok", "OK"], ["tired", "Tired"]]} />
+          <div className="space-y-1">
+            <Segmented label="How do you feel?" value={feel} onChange={setFeel} options={[["fresh", "Fresh"], ["ok", "OK"], ["tired", "Tired"]]} />
+            <p className="muted text-xs">{w.feel ? `${w.feel.reason} Change it if it's wrong.` : "Your watch data for this day isn't in yet: I'll suggest an answer on the day."}</p>
+          </div>
           <Segmented label="Where?" value={where} onChange={setWhere} options={[["gym", "Gym"], ["home", "Home"]]} />
         </div>
 
@@ -118,8 +120,8 @@ export function StrengthPlanner({ plan, weekPicker }: { plan: StrengthPlan; week
           <h2 className="text-xl font-semibold">{w.day.title}</h2>
           {w.why.map((x) => <p key={x} className="muted text-sm">{x}</p>)}
           <ul className="space-y-1 pt-1 text-sm">
-            {w.exercises.slice(0, 4).map((e) => (
-              <li key={e.name} className="flex justify-between gap-3"><span>{e.name}</span><span className="muted shrink-0">{e.target}</span></li>
+            {w.exercises.filter((e) => !(w.day.light && e.lightTarget === "Skip today")).slice(0, 4).map((e) => (
+              <li key={e.name}><span>{e.name}</span> <span className="muted">· {w.day.light ? e.lightTarget : e.target}</span></li>
             ))}
           </ul>
           <div className="text-accent pt-1 text-sm font-medium">See the full workout and adjust it →</div>

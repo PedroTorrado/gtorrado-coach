@@ -30,6 +30,8 @@ export type PlanDay = {
 };
 export type TodayWorkout = {
   day: PlanDay; exercises: Exercise[]; why: string[]; minutes: number | null;
+  feel: { feel: Feel; reason: string } | null; // suggested from Garmin (today only)
+  planLight: boolean; // light because of the run schedule, whatever GT feels like
 };
 export type StrengthPlan = {
   today: string; weeks: { start: string; days: PlanDay[] }[]; preview: PlanDay[];
@@ -204,21 +206,35 @@ export function planWeek(w: WeekInput): PlanDay[] {
 
 // ---------- Today's workout ----------
 
-type Recovery = { sleepH: number | null; hrvStatus: string | null; readiness: number | null };
-const NO_RECOVERY: Recovery = { sleepH: null, hrvStatus: null, readiness: null };
+export type Recovery = { sleepH: number | null; hrvStatus: string | null; readiness: number | null; bodyBattery: number | null };
+const NO_RECOVERY: Recovery = { sleepH: null, hrvStatus: null, readiness: null, bodyBattery: null };
+export type Feel = "fresh" | "ok" | "tired";
+
+/** Suggested answer to "How do you feel?" from last night's Garmin data. GT can always change it. */
+export function suggestFeel(r: Recovery): { feel: Feel; reason: string } | null {
+  if (r.sleepH === null && r.hrvStatus === null && r.readiness === null && r.bodyBattery === null) return null;
+  const bad: string[] = [], good: string[] = [];
+  if (r.sleepH !== null) (r.sleepH < 6 ? bad : r.sleepH >= 7 ? good : []).push(`${r.sleepH} h sleep`);
+  if (r.hrvStatus) (/low|poor|unbalanced/i.test(r.hrvStatus) ? bad : /balanced/i.test(r.hrvStatus) ? good : []).push(`HRV ${r.hrvStatus.toLowerCase()}`);
+  if (r.readiness !== null) (r.readiness < 40 ? bad : r.readiness >= 70 ? good : []).push(`readiness ${r.readiness}`);
+  if (r.bodyBattery !== null) (r.bodyBattery < 30 ? bad : r.bodyBattery >= 70 ? good : []).push(`Body Battery ${r.bodyBattery}`);
+  const all = [r.sleepH !== null ? `${r.sleepH} h sleep` : null, r.hrvStatus ? `HRV ${r.hrvStatus.toLowerCase()}` : null, r.readiness !== null ? `readiness ${r.readiness}` : null, r.bodyBattery !== null ? `Body Battery ${r.bodyBattery}` : null].filter(Boolean).join(", ");
+  if (bad.length) return { feel: "tired", reason: `Suggested from your watch: ${bad.join(", ")}.` };
+  if (good.length >= 2) return { feel: "fresh", reason: `Suggested from your watch: ${good.join(", ")}.` };
+  return { feel: "ok", reason: `Suggested from your watch: ${all}.` };
+}
 
 /** The full workout for a planned day. Recovery data only exists for today. */
 export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY): TodayWorkout | null {
   if (!d.session || d.done) return null;
   const why = [...(d.why ? [d.why] : []), ...d.flags];
   let light = d.light;
-  if (recovery.sleepH !== null && recovery.sleepH < 6) { light = true; why.push(`Short night (${recovery.sleepH} h): lighter session today`); }
-  if (recovery.hrvStatus && /low|poor/i.test(recovery.hrvStatus)) { light = true; why.push("HRV is low: lighter session today"); }
-  if (recovery.readiness !== null && recovery.readiness < 35) { light = true; why.push(`Training readiness ${recovery.readiness}: lighter session today`); }
+  const feel = suggestFeel(recovery);
+  if (feel?.feel === "tired") { light = true; why.push(`Lighter session suggested: ${feel.reason.replace("Suggested from your watch: ", "").replace(/\.$/, "")}`); }
 
   if (d.session === "home-legs" || d.session === "home-upper") {
-    const ex = HOME[d.session].map(homeExercise).map((e) => ({ ...e, target: light ? e.lightTarget : e.target }));
-    return { day: { ...d, light }, exercises: ex, why, minutes: 30 };
+    const ex = HOME[d.session].map(homeExercise);
+    return { day: { ...d, light }, exercises: ex, why, minutes: 30, feel, planLight: d.light };
   }
   const withSets = history.filter((a) => a.description && parseSession(a.description).length > 0);
   const lastOf = (k: SessionKind) => withSets.find((a) => kindOfName(a.name ?? "") === k);
@@ -235,7 +251,7 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
     if (last) why.push(`Based on your last ${SESSION_TITLE[d.session]} (${day(last).slice(8)}/${day(last).slice(5, 7)})`);
   }
   const minutes = d.session === "full" ? 55 : withSets.find((a) => kindOfName(a.name ?? "") === d.session)?.duration_min ?? 50;
-  return { day: { ...d, light }, exercises: src.map((e) => progress(e, light)), why, minutes: Math.round(light ? minutes * 0.75 : minutes) };
+  return { day: { ...d, light }, exercises: src.map((e) => progress(e, false)) /* light targets ride along; the UI picks */, why, minutes: Math.round(light ? minutes * 0.75 : minutes), feel, planLight: d.light };
 }
 
 // ---------- Loading ----------
@@ -278,7 +294,7 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
   const preview = all.filter((d) => d.date >= today).slice(0, 7);
   const t = days.find((x) => x.date === today);
   const num = (v: unknown) => (typeof v === "number" ? v : null);
-  const recovery = { sleepH: num(t?.sleep?.total_h), hrvStatus: (t?.hrv?.status as string) ?? null, readiness: num(t?.training_readiness?.score) };
+  const recovery = { sleepH: num(t?.sleep?.total_h), hrvStatus: (t?.hrv?.status as string) ?? null, readiness: num(t?.training_readiness?.score), bodyBattery: num(t?.daily?.body_battery_at_wake) };
   const todayDay = all.find((d) => d.date === today)!;
   const workouts: Record<string, TodayWorkout> = {};
   for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY); if (w) workouts[d.date] = w; }
