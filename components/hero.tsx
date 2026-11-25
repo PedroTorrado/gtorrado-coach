@@ -1,0 +1,67 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+
+/** Counts up to a number on first view, Revolut-style. Shows the final value straight away with Reduce Motion. */
+export function CountUp({ to, decimals = 0, ms = 900 }: { to: number; decimals?: number; ms?: number }) {
+  const [v, setV] = useState(to);
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0; const t0 = performance.now();
+    const tick = (t: number) => {
+      const k = Math.min(1, (t - t0) / ms);
+      setV(to * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    setV(0); raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, ms]);
+  return <>{v.toLocaleString("en-GB", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</>;
+}
+
+export function Hero({ km, plannedKm, races }: { km: number; plannedKm: number; races: { name: string; daysToGo: number }[] }) {
+  const pct = plannedKm > 0 ? Math.min(100, Math.round((km / plannedKm) * 100)) : 0;
+  return (
+    <section className="hero">
+      <div className="text-sm font-medium opacity-85">This week</div>
+      <div className="mt-1 flex items-baseline gap-1.5">
+        <span className="text-[52px] font-semibold leading-none tracking-tight tabular-nums"><CountUp to={km} decimals={1} /></span>
+        <span className="text-xl font-medium opacity-85">km</span>
+      </div>
+      <div className="mt-1 text-sm opacity-85">of {plannedKm} km planned · {pct}%</div>
+      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/25"><div className="hero-bar h-full rounded-full bg-white" style={{ width: `${pct}%` }} /></div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {races.map((r) => (
+          <span key={r.name} className="rounded-full bg-white/20 px-3 py-1 text-xs font-medium backdrop-blur">
+            <span className="tabular-nums font-semibold"><CountUp to={r.daysToGo} /></span> days to {r.name}
+          </span>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const ACTIONS = [
+  { href: "/nutrition", label: "Log meal", color: "#ff9500", icon: "M7 3v8a2 2 0 0 0 2 2v8M11 3v6M3 3v6a4 4 0 0 0 4 4m10 8V3c-2 0-4 3-4 7h4" },
+  { href: "/strength", label: "Gym week", color: "#af52de", icon: "M6 7v10M3 9v6m15-8v10m3-8v6M6 12h12" },
+  { href: "/coach?tab=today", label: "Ask coach", color: "#0071e3", icon: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" },
+  { href: "/lifestyle", label: "Recovery", color: "#34c759", icon: "M20 12a8 8 0 1 1-8-8 6 6 0 0 0 8 8Z" },
+];
+
+/** Round, colour-coded shortcuts under the hero, like Revolut's action row. */
+export function QuickActions() {
+  return (
+    <nav className="grid grid-cols-4 gap-2" aria-label="Quick actions">
+      {ACTIONS.map((a) => (
+        <Link key={a.label} href={a.href} className="flex flex-col items-center gap-1.5 text-xs font-medium">
+          <span className="quick-icon" style={{ ["--c" as string]: a.color }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={a.icon} /></svg>
+          </span>
+          {a.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}

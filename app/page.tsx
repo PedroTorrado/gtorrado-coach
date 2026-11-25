@@ -3,6 +3,7 @@ import { BadgeCase, LevelCard, Streaks } from "@/components/game";
 import { getGame } from "@/lib/game";
 import { getDayPlan, type DayPlan } from "@/lib/day-plan";
 import { DayCard } from "@/components/day";
+import { Hero, QuickActions } from "@/components/hero";
 import { repliesFor } from "@/lib/replies";
 import { getDayReviews } from "@/lib/review";
 import { getToday, type Baseline, type TodayData } from "@/lib/today";
@@ -86,11 +87,8 @@ export default async function Today() {
         </Link>
       </header>
 
-      <div className="flex gap-2">
-        {t.races.map((x) => (
-          <div key={x.name} className="card !py-2 flex-1 text-sm"><span className="font-semibold">{x.daysToGo}</span> <span className="muted">days to {x.name}</span></div>
-        ))}
-      </div>
+      {game && (() => { const run = game.rings.find((x) => x.key === "run")!; return <Hero km={run.value} plannedKm={run.max} races={t.races} />; })()}
+      <QuickActions />
 
       {game && (
         <>
