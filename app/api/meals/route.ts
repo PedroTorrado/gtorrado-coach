@@ -5,7 +5,7 @@ import { addMeal, deleteMeal, isMealSlot } from "@/lib/meals";
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Grams = z.number().int().min(0).max(1000).nullable().optional();
-const Add = z.object({ date: Day, slot: z.string(), title: z.string().trim().min(1).max(200), details: z.string().trim().max(1000).nullable().optional(), carbsG: Grams, proteinG: Grams });
+const Add = z.object({ date: Day, slot: z.string(), title: z.string().trim().min(1).max(200), details: z.string().trim().max(1000).nullable().optional(), carbsG: Grams, proteinG: Grams, fatG: Grams, kcal: z.number().int().min(0).max(5000).nullable().optional(), menuItemId: z.number().int().nullable().optional(), saveToMenu: z.boolean().optional() });
 const Del = z.object({ id: z.number().int(), date: Day });
 
 // Today and the past week only, so a stray tap can't log the future.
