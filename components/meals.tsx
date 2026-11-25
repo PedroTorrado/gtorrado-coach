@@ -2,12 +2,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { EatNow } from "@/lib/eat-now";
-import { MEAL_SLOTS, slotLabel, type Meal, type MealSlot } from "@/lib/meals-list";
+import { MEAL_SLOTS, nutritionLine, slotLabel, type Meal, type MealSlot, type MenuItem } from "@/lib/meals-list";
 
 const MODE_ICON: Record<EatNow["mode"], string> = { recovery: "🔋", "pre-run": "🏃", meal: "🍽️", late: "🌙" };
 
 /** The big button. Asks the server at tap time, because the answer depends on the clock and what's logged. */
-export function EatNowButton({ onPick }: { onPick?: (slot: MealSlot, idea: string) => void }) {
+export function EatNowButton({ onPick }: { onPick?: (slot: MealSlot, idea: string, item?: MenuItem) => void }) {
   const [s, setS] = useState<EatNow | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -33,6 +33,21 @@ export function EatNowButton({ onPick }: { onPick?: (slot: MealSlot, idea: strin
         <div className="space-y-2" aria-live="polite">
           <p className="font-semibold"><span aria-hidden>{MODE_ICON[s.mode]} </span>{s.headline}</p>
           {s.why.length > 0 && <ul className="muted space-y-1 text-sm">{s.why.map((w) => <li key={w}>{w}</li>)}</ul>}
+          {s.fromMenu.length > 0 && (
+            <>
+              <p className="muted text-xs font-semibold uppercase tracking-wide">From your menu</p>
+              <ul className="space-y-1.5">
+                {s.fromMenu.map((m) => (
+                  <li key={m.id} className="flex items-center justify-between gap-2 rounded-lg bg-accent/10 px-3 py-2 text-sm">
+                    <span className="min-w-0 flex-1"><span className="font-medium">{m.title}</span>
+                      {nutritionLine(m) && <span className="muted block text-xs tabular-nums">{nutritionLine(m)}</span>}</span>
+                    {onPick && <button type="button" onClick={() => onPick(s.slot, m.title, m)} className="shrink-0 text-accent text-xs font-medium">Log this</button>}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted text-xs font-semibold uppercase tracking-wide">Other ideas</p>
+            </>
+          )}
           <ul className="space-y-1.5">
             {s.ideas.map((i) => (
               <li key={i} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg)] px-3 py-2 text-sm">
@@ -48,33 +63,48 @@ export function EatNowButton({ onPick }: { onPick?: (slot: MealSlot, idea: strin
   );
 }
 
-/** Log a meal: pick the meal, say what it was, add details and rough grams if you know them. */
-type MealLogProps = { date: string; meals: Meal[]; carbsTarget: [number, number]; proteinTarget: [number, number] };
+type MealLogProps = { date: string; meals: Meal[]; menu: MenuItem[]; carbsTarget: [number, number]; proteinTarget: [number, number] };
+type Prefill = { slot: MealSlot; title: string; item?: MenuItem } | null;
 
-export function MealLog({ date, meals, carbsTarget, proteinTarget, prefill }: MealLogProps & { prefill?: { slot: MealSlot; title: string } | null }) {
+const numIn = "mt-1 w-full rounded-lg border line bg-[var(--bg)] p-2 text-sm text-[var(--ink)]";
+const str = (v: number | null | undefined) => (v == null ? "" : String(v));
+
+/** Log a meal: pick the meal, tap a usual one from "My menu" or type it, add details and nutrition if you know them. */
+export function MealLog({ date, meals, menu, carbsTarget, proteinTarget, prefill }: MealLogProps & { prefill?: Prefill }) {
   const router = useRouter();
   const logged = new Set(meals.map((m) => m.slot));
   const [slot, setSlot] = useState<MealSlot>(prefill?.slot ?? MEAL_SLOTS.find((s) => !logged.has(s.key) && s.key !== "snack")?.key ?? "snack");
-  const [title, setTitle] = useState(prefill?.title ?? "");
-  const [details, setDetails] = useState("");
-  const [carbs, setCarbs] = useState("");
-  const [protein, setProtein] = useState("");
+  const [title, setTitle] = useState(prefill?.item?.title ?? prefill?.title ?? "");
+  const [details, setDetails] = useState(prefill?.item?.details ?? "");
+  const [carbs, setCarbs] = useState(str(prefill?.item?.carbsG));
+  const [protein, setProtein] = useState(str(prefill?.item?.proteinG));
+  const [fat, setFat] = useState(str(prefill?.item?.fatG));
+  const [kcal, setKcal] = useState(str(prefill?.item?.kcal));
+  const [picked, setPicked] = useState<number | null>(prefill?.item?.id ?? null);
+  const [save2menu, setSave2menu] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const carbsSum = meals.reduce((s, m) => s + (m.carbsG ?? 0), 0);
-  const proteinSum = meals.reduce((s, m) => s + (m.proteinG ?? 0), 0);
-  const anyGrams = meals.some((m) => m.carbsG != null || m.proteinG != null);
+  const sum = (k: "carbsG" | "proteinG" | "kcal") => meals.reduce((s, m) => s + (m[k] ?? 0), 0);
+  const anyGrams = meals.some((m) => m.carbsG != null || m.proteinG != null || m.kcal != null);
   const grams = (v: string) => (v.trim() === "" ? null : Math.max(0, Math.round(Number(v))));
+  const options = menu.filter((m) => m.slot === slot || m.slot === null);
+
+  function pick(m: MenuItem) {
+    if (picked === m.id) { setPicked(null); setTitle(""); setDetails(""); setCarbs(""); setProtein(""); setFat(""); setKcal(""); return; }
+    setPicked(m.id); setTitle(m.title); setDetails(m.details ?? "");
+    setCarbs(str(m.carbsG)); setProtein(str(m.proteinG)); setFat(str(m.fatG)); setKcal(str(m.kcal));
+  }
 
   async function save() {
-    if (!title.trim()) { setErr("Add what you ate."); return; }
+    if (!title.trim()) { setErr("Add what you ate, or tap one from your menu."); return; }
     setBusy(true); setErr("");
     const r = await fetch("/api/meals", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ date, slot, title, details: details || null, carbsG: grams(carbs), proteinG: grams(protein) }) }).catch(() => null);
+      body: JSON.stringify({ date, slot, title, details: details || null, carbsG: grams(carbs), proteinG: grams(protein), fatG: grams(fat), kcal: grams(kcal), menuItemId: picked, saveToMenu: !picked && save2menu }) }).catch(() => null);
     setBusy(false);
     if (!r?.ok) { setErr("Couldn't save. Check your connection and try again."); return; }
-    setTitle(""); setDetails(""); setCarbs(""); setProtein("");
+    setTitle(""); setDetails(""); setCarbs(""); setProtein(""); setFat(""); setKcal(""); setPicked(null); setSave2menu(false);
     router.refresh();
   }
 
@@ -83,11 +113,16 @@ export function MealLog({ date, meals, carbsTarget, proteinTarget, prefill }: Me
     if (r?.ok) router.refresh();
   }
 
+  async function removeFromMenu(id: number) {
+    const r = await fetch("/api/menu", { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => null);
+    if (r?.ok) { if (picked === id) setPicked(null); router.refresh(); }
+  }
+
   return (
     <section className="card space-y-3" id="log-meal">
-      <div className="flex items-baseline justify-between">
+      <div className="space-y-0.5">
         <h2 className="font-semibold">Meals today</h2>
-        {anyGrams && <span className="muted text-xs tabular-nums">{carbsSum} / {carbsTarget[0]} g carbs · {proteinSum} / {proteinTarget[0]} g protein</span>}
+        {anyGrams && <p className="muted text-xs tabular-nums">{sum("carbsG")} / {carbsTarget[0]} g carbs · {sum("proteinG")} / {proteinTarget[0]} g protein{sum("kcal") ? ` · ${sum("kcal").toLocaleString("en-GB")} kcal` : ""}</p>}
       </div>
 
       {meals.length > 0 ? (
@@ -98,9 +133,7 @@ export function MealLog({ date, meals, carbsTarget, proteinTarget, prefill }: Me
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{m.title}</span>
                 {m.details && <span className="muted block text-xs">{m.details}</span>}
-                {(m.carbsG != null || m.proteinG != null) && (
-                  <span className="muted block text-xs tabular-nums">{[m.carbsG != null && `${m.carbsG} g carbs`, m.proteinG != null && `${m.proteinG} g protein`].filter(Boolean).join(" · ")}</span>
-                )}
+                {nutritionLine(m) && <span className="muted block text-xs tabular-nums">{nutritionLine(m)}</span>}
               </span>
               <button type="button" onClick={() => remove(m.id)} className="muted shrink-0 self-start text-xs" aria-label={`Delete ${m.title}`}>Delete</button>
             </li>
@@ -111,26 +144,53 @@ export function MealLog({ date, meals, carbsTarget, proteinTarget, prefill }: Me
       <div className="space-y-2 border-t line pt-3">
         <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Which meal">
           {MEAL_SLOTS.map((s) => (
-            <button key={s.key} type="button" role="radio" aria-checked={slot === s.key} onClick={() => setSlot(s.key)}
+            <button key={s.key} type="button" role="radio" aria-checked={slot === s.key} onClick={() => { setSlot(s.key); setPicked(null); }}
               className={`rounded-lg border px-1 py-2 text-xs font-medium ${slot === s.key ? "border-accent bg-accent/10 text-accent" : "line"}`}>
               {s.label}{logged.has(s.key) && s.key !== "snack" ? " ✓" : ""}
             </button>
           ))}
         </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-baseline justify-between">
+            <span className="muted text-xs font-semibold uppercase tracking-wide">My menu</span>
+            {options.length > 0 && <button type="button" onClick={() => setEditing(!editing)} className="text-accent text-xs font-medium">{editing ? "Done" : "Edit"}</button>}
+          </div>
+          {options.length > 0 ? (
+            <ul className="space-y-1.5">
+              {options.map((m) => (
+                <li key={m.id} className="flex items-stretch gap-1.5">
+                  <button type="button" onClick={() => pick(m)} aria-pressed={picked === m.id}
+                    className={`min-w-0 flex-1 rounded-lg border px-3 py-2 text-left text-sm ${picked === m.id ? "border-accent bg-accent/10" : "line"}`}>
+                    <span className="font-medium">{m.title}</span>
+                    {nutritionLine(m) && <span className="muted block text-xs tabular-nums">{nutritionLine(m)}</span>}
+                  </button>
+                  {editing && <button type="button" onClick={() => removeFromMenu(m.id)} className="text-bad shrink-0 px-2 text-xs" aria-label={`Remove ${m.title} from my menu`}>Remove</button>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted text-xs">Your usual {slotLabel(slot).toLowerCase()}s will show here. Tick &quot;Save to my menu&quot; when you add one.</p>}
+        </div>
+
         <label className="sr-only" htmlFor="meal-title">What did you eat?</label>
-        <input id="meal-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="What did you eat? e.g. Chicken rice bowl"
+        <input id="meal-title" value={title} onChange={(e) => { setTitle(e.target.value); setPicked(null); }} placeholder="Or type it, e.g. Chicken rice bowl"
           className="w-full rounded-lg border line bg-[var(--bg)] p-2 text-sm" />
         <label className="sr-only" htmlFor="meal-details">Details</label>
         <textarea id="meal-details" value={details} onChange={(e) => setDetails(e.target.value)} rows={2} placeholder="Details (optional): portion, where, how you felt…"
           className="w-full rounded-lg border line bg-[var(--bg)] p-2 text-sm" />
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-xs muted">Carbs, g (optional)
-            <input inputMode="numeric" value={carbs} onChange={(e) => setCarbs(e.target.value.replace(/[^0-9]/g, ""))} className="mt-1 w-full rounded-lg border line bg-[var(--bg)] p-2 text-sm text-[var(--ink)]" />
-          </label>
-          <label className="text-xs muted">Protein, g (optional)
-            <input inputMode="numeric" value={protein} onChange={(e) => setProtein(e.target.value.replace(/[^0-9]/g, ""))} className="mt-1 w-full rounded-lg border line bg-[var(--bg)] p-2 text-sm text-[var(--ink)]" />
-          </label>
+        <div className="grid grid-cols-4 gap-2">
+          {([["Carbs g", carbs, setCarbs], ["Protein g", protein, setProtein], ["Fat g", fat, setFat], ["kcal", kcal, setKcal]] as const).map(([label, v, set]) => (
+            <label key={label} className="text-xs muted">{label}
+              <input inputMode="numeric" value={v} onChange={(e) => set(e.target.value.replace(/[^0-9]/g, ""))} className={numIn} />
+            </label>
+          ))}
         </div>
+        {!picked && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={save2menu} onChange={(e) => setSave2menu(e.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
+            Save to my menu
+          </label>
+        )}
         <button type="button" onClick={save} disabled={busy} className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
           {busy ? "Saving…" : `Add ${slotLabel(slot).toLowerCase()}`}
         </button>
@@ -143,11 +203,11 @@ export function MealLog({ date, meals, carbsTarget, proteinTarget, prefill }: Me
 /** Button + log together, so "Log this" on a suggestion fills the form. */
 export function FoodNow(props: MealLogProps) {
   const [key, setKey] = useState(0);
-  const [prefill, setPrefill] = useState<{ slot: MealSlot; title: string } | null>(null);
+  const [prefill, setPrefill] = useState<Prefill>(null);
   return (
     <>
-      <EatNowButton onPick={(slot, idea) => {
-        setPrefill({ slot, title: idea }); setKey((k) => k + 1);
+      <EatNowButton onPick={(slot, title, item) => {
+        setPrefill({ slot, title, item }); setKey((k) => k + 1);
         setTimeout(() => document.getElementById("meal-title")?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
       }} />
       <MealLog key={key} {...props} prefill={prefill} />

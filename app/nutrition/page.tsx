@@ -1,14 +1,14 @@
 import { BarChart, ChartCard, CoachNotes, LineChart, Stat, Stats } from "@/components/dash";
 import { FoodNow } from "@/components/meals";
 import { getFood } from "@/lib/dash/food";
-import { mealsOn } from "@/lib/meals";
+import { mealsOn, menu as loadMenu } from "@/lib/meals";
 import { shortDate, weekdayShort } from "@/lib/weeks";
 
 export const dynamic = "force-dynamic";
 
 export default async function Food() {
   const d = await getFood();
-  const meals = await mealsOn(d.today);
+  const [meals, menu] = await Promise.all([mealsOn(d.today), loadMenu()]);
   const t = d.week[0];
   return (
     <div className="space-y-3 pb-6">
@@ -17,7 +17,7 @@ export default async function Food() {
         <p className="muted text-sm">Fuelling for the plan · no nuts</p>
       </header>
 
-      <FoodNow date={d.today} meals={meals} carbsTarget={d.week[0].carbs} proteinTarget={[130, 150]} />
+      <FoodNow date={d.today} meals={meals} menu={menu} carbsTarget={d.week[0].carbs} proteinTarget={[130, 150]} />
 
       <CoachNotes date={d.today} items={d.notes} tab="nutrition" />
 

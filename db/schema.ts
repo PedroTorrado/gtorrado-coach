@@ -165,5 +165,21 @@ export const mealLogs = app.table("meal_logs", {
   details: text("details"),
   carbsG: integer("carbs_g"),
   proteinG: integer("protein_g"),
+  fatG: integer("fat_g"),
+  kcal: integer("kcal"),
+  menuItemId: integer("menu_item_id"),
   createdAt: created(),
 }, (t) => [index("meal_logs_date").on(t.date)]);
+
+/** GT's usual meals, to pick from when logging. slot null = any meal. Nutrition per usual portion. */
+export const menuItems = app.table("menu_items", {
+  id: serial("id").primaryKey(),
+  slot: text("slot"), // breakfast | lunch | snack | dinner | null (any)
+  title: text("title").notNull(),
+  details: text("details"),
+  carbsG: integer("carbs_g"),
+  proteinG: integer("protein_g"),
+  fatG: integer("fat_g"),
+  kcal: integer("kcal"),
+  createdAt: created(),
+});

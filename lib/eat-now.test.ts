@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { suggestEatNow, type EatNowInput } from "./eat-now";
+import { pickFromMenu, suggestEatNow, type EatNowInput } from "./eat-now";
+import type { MenuItem } from "./meals-list";
 
 const base: EatNowInput = { nowMin: 8 * 60, type: "easy", typeLabel: "Easy day", carbsG: [375, 375], weightKg: 75, todo: [], done: [], meals: [] };
 const NUTS = /peanut|almond|cashew|walnut|hazelnut|pecan|pistachio|granola|pesto|satay|nutella|marzipan|praline/i;
@@ -65,5 +66,26 @@ describe("suggestEatNow", () => {
         const s = suggestEatNow({ ...base, type, nowMin: h * 60, done: h === 10 ? [{ kind: "gym", title: "Gym", endMin: 9 * 60 + 30, durationMin: 50, distanceKm: null }] : [] });
         for (const i of s.ideas) expect(i).not.toMatch(NUTS);
       }
+  });
+});
+
+const item = (id: number, slot: MenuItem["slot"], title: string, carbsG: number | null, proteinG: number | null, fatG: number | null = null): MenuItem =>
+  ({ id, slot, title, details: null, carbsG, proteinG, fatG, kcal: null });
+
+describe("pickFromMenu", () => {
+  const menu = [
+    item(1, "dinner", "Salmon rice", 90, 40), item(2, "dinner", "Big pasta", 150, 35), item(3, "lunch", "Wrap", 60, 30),
+    item(4, null, "Eggs on toast", 30, 25), item(5, "dinner", "Mum's lasagne", null, null),
+  ];
+  it("keeps the slot's items and any-meal items, closest first, unknowns last", () => {
+    expect(pickFromMenu(menu, "dinner", 95, 35, "meal").map((m) => m.id)).toEqual([1, 2, 4]);
+    expect(pickFromMenu([...menu.slice(0, 1), menu[4]], "dinner", 95, 35, "meal").map((m) => m.id)).toEqual([1, 5]);
+  });
+  it("avoids fatty items before a run", () => {
+    const m = [item(1, "breakfast", "Fry-up", 50, 30, 40), item(2, "breakfast", "Toast and jam", 70, 8, 3)];
+    expect(pickFromMenu(m, "breakfast", 75, 0, "pre-run")[0].id).toBe(2);
+  });
+  it("comes through suggestEatNow", () => {
+    expect(suggestEatNow({ ...base, nowMin: 19 * 60, menu }).fromMenu[0].title).toBe("Salmon rice");
   });
 });

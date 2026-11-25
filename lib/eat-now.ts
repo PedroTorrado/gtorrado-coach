@@ -8,8 +8,8 @@ import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
 import { TZ } from "./env";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
-import { mealsOn } from "./meals";
-import { slotLabel, type Meal, type MealSlot } from "./meals-list";
+import { mealsOn, menu as loadMenu } from "./meals";
+import { slotLabel, type Meal, type MealSlot, type MenuItem } from "./meals-list";
 import { dayType, targets, type DayType } from "./nutrition";
 
 export type EatNowInput = {
@@ -19,13 +19,30 @@ export type EatNowInput = {
   todo: { title: string; kind: string; durationMin: number | null }[]; // planned runs not done yet
   done: { kind: "run" | "gym" | "other"; title: string; endMin: number; durationMin: number; distanceKm: number | null }[];
   meals: Pick<Meal, "slot" | "time" | "carbsG" | "proteinG" | "title">[];
+  menu?: MenuItem[];
 };
 
 export type EatNow = {
   slot: MealSlot; mode: "recovery" | "pre-run" | "meal" | "late";
   headline: string; why: string[]; ideas: string[];
   carbsG: number; proteinG: number;
+  fromMenu: MenuItem[]; // GT's own usual meals that fit, best first
 };
+
+/**
+ * Up to 3 of GT's usual meals for this slot, closest to the carb and protein aim first.
+ * Items with no nutrition still show, after the ones that have it.
+ */
+export function pickFromMenu(menu: MenuItem[], slot: MealSlot, carbsG: number, proteinG: number, mode: EatNow["mode"]): MenuItem[] {
+  const fits = menu.filter((m) => m.slot === slot || m.slot === null);
+  const score = (m: MenuItem) => {
+    if (m.carbsG == null && m.proteinG == null) return 1e6;
+    let d = Math.abs((m.carbsG ?? carbsG) - carbsG) + 2 * Math.abs((m.proteinG ?? proteinG) - proteinG);
+    if (mode === "pre-run" && (m.fatG ?? 0) > 15) d += 100; // keep it light before a run
+    return d;
+  };
+  return [...fits].sort((a, b) => score(a) - score(b) || a.title.localeCompare(b.title)).slice(0, 3);
+}
 
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 const r5 = (v: number) => Math.max(0, Math.round(v / 5) * 5);
@@ -73,7 +90,7 @@ function slotFor(nowMin: number): MealSlot | "late" {
   return "late";
 }
 
-export function suggestEatNow(x: EatNowInput): EatNow {
+function core(x: EatNowInput): Omit<EatNow, "fromMenu"> {
   const lvl = level(x.type);
   const why: string[] = [];
   const logged = new Set(x.meals.map((m) => m.slot));
@@ -94,7 +111,7 @@ export function suggestEatNow(x: EatNowInput): EatNow {
   let carbs = r5((x.carbsG[0] / 4) * share);
   if (anyCarbs) {
     const left = Math.max(0, x.carbsG[0] - loggedCarbs);
-    carbs = r5(Math.min(carbs * 1.5, (left / Math.max(1, mainsLeft + 0.5)) * share));
+    carbs = r5(Math.min(slot === "snack" ? carbs : carbs * 1.5, (left / Math.max(1, mainsLeft + 0.5)) * share));
     why.push(`${loggedCarbs} g carbs logged so far of ${range(x.carbsG)} g today (${x.typeLabel.toLowerCase()}).`);
   } else {
     why.push(`${x.typeLabel}: ${range(x.carbsG)} g carbs today, so about ${carbs} g in this ${slot}.`);
@@ -154,6 +171,11 @@ export function suggestEatNow(x: EatNowInput): EatNow {
   };
 }
 
+export function suggestEatNow(x: EatNowInput): EatNow {
+  const s = core(x);
+  return { ...s, fromMenu: s.carbsG === 0 && s.proteinG <= 20 && s.mode === "late" ? [] : pickFromMenu(x.menu ?? [], s.slot, s.carbsG, s.proteinG, s.mode) };
+}
+
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const minutesNow = (d: Date) => {
   const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false }).format(d).split(":").map(Number);
@@ -162,11 +184,12 @@ const minutesNow = (d: Date) => {
 
 export async function getEatNow(now = new Date()): Promise<EatNow> {
   const today = londonDate(now);
-  const [sessions, acts, days, meals] = await Promise.all([
+  const [sessions, acts, days, meals, menu] = await Promise.all([
     db().select().from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, today), lte(schema.runnaSessions.date, addDays(today, 1)))).orderBy(asc(schema.runnaSessions.date)),
     activities(today, today).catch(() => [] as ActivitySummary[]),
     daySummaries(addDays(today, -30), today).catch(() => [] as DaySummary[]),
     mealsOn(today),
+    loadMenu(),
   ]);
   const runsToday = sessions.filter((s) => s.date === today && !["stretch", "strength"].includes(s.kind));
   const weightKg = [...days].reverse().map((d) => num(d.body?.weight_kg)).find((w) => w !== null) ?? 75;
@@ -181,6 +204,6 @@ export async function getEatNow(now = new Date()): Promise<EatNow> {
   return suggestEatNow({
     nowMin: minutesNow(now), type: t.type, typeLabel: t.label, carbsG: t.carbsG, weightKg,
     todo: runsToday.filter((s) => !s.completed && !ranToday).map((s) => ({ title: s.title, kind: s.kind, durationMin: s.durationMin })),
-    done, meals,
+    done, meals, menu,
   });
 }

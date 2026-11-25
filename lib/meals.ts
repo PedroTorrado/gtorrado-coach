@@ -2,7 +2,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { TZ } from "./env";
-import type { Meal, MealSlot } from "./meals-list";
+import type { Meal, MealSlot, MenuItem, Nutrition } from "./meals-list";
 
 export * from "./meals-list";
 
@@ -10,12 +10,33 @@ const hhmm = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour:
 
 export async function mealsOn(date: string): Promise<Meal[]> {
   const rows = await db().select().from(schema.mealLogs).where(eq(schema.mealLogs.date, date)).orderBy(asc(schema.mealLogs.createdAt)).catch(() => []);
-  return rows.map((r) => ({ id: r.id, date: r.date, slot: r.slot as MealSlot, title: r.title, details: r.details, carbsG: r.carbsG, proteinG: r.proteinG, time: hhmm(r.createdAt) }));
+  return rows.map((r) => ({ id: r.id, date: r.date, slot: r.slot as MealSlot, title: r.title, details: r.details, carbsG: r.carbsG, proteinG: r.proteinG, fatG: r.fatG, kcal: r.kcal, menuItemId: r.menuItemId, time: hhmm(r.createdAt) }));
 }
 
-export async function addMeal(m: { date: string; slot: MealSlot; title: string; details?: string | null; carbsG?: number | null; proteinG?: number | null }) {
-  const [row] = await db().insert(schema.mealLogs).values({ date: m.date, slot: m.slot, title: m.title, details: m.details || null, carbsG: m.carbsG ?? null, proteinG: m.proteinG ?? null }).returning({ id: schema.mealLogs.id });
+type NewMeal = Partial<Nutrition> & { date: string; slot: MealSlot; title: string; details?: string | null; menuItemId?: number | null; saveToMenu?: boolean };
+
+const n = (m: Partial<Nutrition>) => ({ carbsG: m.carbsG ?? null, proteinG: m.proteinG ?? null, fatG: m.fatG ?? null, kcal: m.kcal ?? null });
+
+/** Log a meal. saveToMenu also adds it to "My menu" for next time (unless it came from the menu). */
+export async function addMeal(m: NewMeal) {
+  let menuItemId = m.menuItemId ?? null;
+  if (m.saveToMenu && !menuItemId) menuItemId = await addMenuItem({ slot: m.slot, title: m.title, details: m.details, ...n(m) });
+  const [row] = await db().insert(schema.mealLogs).values({ date: m.date, slot: m.slot, title: m.title, details: m.details || null, ...n(m), menuItemId }).returning({ id: schema.mealLogs.id });
   return row.id;
+}
+
+export async function menu(): Promise<MenuItem[]> {
+  const rows = await db().select().from(schema.menuItems).orderBy(asc(schema.menuItems.title)).catch(() => []);
+  return rows.map((r) => ({ id: r.id, slot: (r.slot as MealSlot | null) ?? null, title: r.title, details: r.details, carbsG: r.carbsG, proteinG: r.proteinG, fatG: r.fatG, kcal: r.kcal }));
+}
+
+export async function addMenuItem(m: Partial<Nutrition> & { slot: MealSlot | null; title: string; details?: string | null }) {
+  const [row] = await db().insert(schema.menuItems).values({ slot: m.slot, title: m.title, details: m.details || null, ...n(m) }).returning({ id: schema.menuItems.id });
+  return row.id;
+}
+
+export async function deleteMenuItem(id: number) {
+  await db().delete(schema.menuItems).where(eq(schema.menuItems.id, id));
 }
 
 export async function deleteMeal(id: number, date: string) {
