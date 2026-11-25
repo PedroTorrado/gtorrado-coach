@@ -15,7 +15,7 @@ export default async function Running() {
   return (
     <div className="space-y-3 pb-6">
       <header>
-        <h1 className="text-2xl font-semibold">Running</h1>
+        <h1 className="large-title">Running</h1>
         <p className="muted text-sm">London 2027, sub-2:45 · goal pace {GOAL_PACE}/km</p>
       </header>
       {game && <StreakChip s={game.streaks.find((x) => x.key === "runs")!} />}

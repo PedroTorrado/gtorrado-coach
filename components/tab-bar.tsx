@@ -25,14 +25,14 @@ export function TabBar() {
           </svg>
         </Link>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-10 border-t line backdrop-blur-md"
-        style={{ background: "color-mix(in srgb, var(--card) 88%, transparent)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <nav className="tab-bar fixed inset-x-0 bottom-0 z-10"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <ul className="mx-auto flex max-w-xl justify-around">
           {TABS.map((t) => {
             const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
             return (
               <li key={t.href}>
-                <Link href={t.href} className={`flex w-16 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "muted"}`}>
+                <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex w-16 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "muted"}`}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon} /></svg>
                   {t.label}
                 </Link>
