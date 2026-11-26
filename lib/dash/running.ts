@@ -41,11 +41,16 @@ export type RunningDash = {
 
 const STD = [[5000, "5K"], [10000, "10K"], [21097, "half marathon"], [42195, "marathon"]] as const;
 /** The best recent race in the activities (by VDOT), if any look like one. */
-function bestRace(runs: ActivitySummary[]) {
+export function bestRace(runs: ActivitySummary[]) {
   let best: { name: string; metres: number; seconds: number; date: string; v: number } | null = null;
   for (const r of runs) {
-    if (!/\b(race|parkrun|half|marathon|10k|5k)\b/i.test(r.name ?? "") || /pace|tempo|interval/i.test(r.name ?? "")) continue;
+    // A race is a real all-out effort, not a training run that happens to be called "Half Marathon".
+    // Runna sessions (W15 Sun Long Run - Half Marathon) and easy/long/workout runs never count.
+    const name = r.name ?? "";
+    if (/\bW\d+\b|long run|easy|recovery|base|pace|tempo|interval|progress/i.test(name)) continue;
     const m = (r.distance_km ?? 0) * 1000, std = STD.find(([d]) => Math.abs(m - d) / d < 0.03);
+    const named = /\b(race|parkrun|half|marathon|10k|5k)\b/i.test(name), hard = (r.avg_hr ?? 0) >= 175;
+    if (!named && !hard) continue;
     if (!std || !r.duration_min) continue;
     const s = r.duration_min * 60 * (std[0] / m), v = vdotFrom(std[0], s);
     if (!best || v > best.v) best = { name: r.name ?? std[1], metres: std[0], seconds: s, date: shortDate(day(r)), v };

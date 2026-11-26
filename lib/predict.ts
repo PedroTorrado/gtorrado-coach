@@ -48,12 +48,15 @@ export type PredictInput = {
 };
 export type Prediction = { now: [number, number]; end: [number, number]; nowMid: number; endMid: number; vdot: number; basis: string[]; goal: number; needVdot: number; vo2max: number | null };
 
-export function predictMarathon(x: PredictInput): Prediction | null {
-  const fromRace = x.race ? vdotFrom(x.race.metres, x.race.seconds) : null;
+export function predictMarathon(input: PredictInput): Prediction | null {
+  let x = input;
+  let fromRace = x.race ? vdotFrom(x.race.metres, x.race.seconds) : null;
   if (x.vo2max === null && fromRace === null) return null;
   // One central fitness figure. Garmin's VO2 max reads about a point above race VDOT for most runners;
   // a recent race, when there is one, is the better evidence and gets most of the weight.
   const fromVo2 = x.vo2max !== null ? x.vo2max - 1 : null;
+  // A "race" far below Garmin's fitness figure wasn't run all out (or was a training run): ignore it.
+  if (fromRace !== null && fromVo2 !== null && fromRace < fromVo2 - 3) { fromRace = null; x = { ...x, race: null }; }
   const vdot = fromRace !== null && fromVo2 !== null ? 0.7 * fromRace + 0.3 * fromVo2 : (fromRace ?? fromVo2!);
   const e = enduranceCost(x.longestKm, x.weeklyKm) + 0.01;
   const nowMid = raceTime(vdot) * (1 + e);

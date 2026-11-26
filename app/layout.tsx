@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en-GB">
       <body>
-        <main className="mx-auto max-w-xl px-4" style={{ paddingTop: "max(16px, env(safe-area-inset-top))" }}>{children}</main>
+        <main className="mx-auto max-w-xl px-4" style={{ paddingTop: "calc(env(safe-area-inset-top) + 24px)" }}>{children}</main>
         <TabBar />
         <ServiceWorker />
       </body>

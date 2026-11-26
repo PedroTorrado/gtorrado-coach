@@ -219,6 +219,14 @@ export function secToPace(s: number): string {
 }
 
 const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+/** What fitness the goal needs, said the right way round whether or not Garmin already shows it. */
+const need = (p: import("@/lib/predict").Prediction) => {
+  const n = Math.round(p.needVdot * 2) / 2;
+  if (p.vo2max === null) return `It needs fitness of about VO2 max ${n.toFixed(1)}.`;
+  return n <= p.vo2max
+    ? `Your Garmin VO2 max (${p.vo2max.toFixed(1)}) already covers it; what's missing is the endurance from the long runs and weekly volume.`
+    : `It needs a VO2 max of about ${n.toFixed(1)} on race day (Garmin has you at ${p.vo2max.toFixed(1)} now), plus the long runs.`;
+};
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
 export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction }) {
   const min = Math.min(p.end[0], p.goal) - 600, max = Math.max(p.now[1], p.end[1]) + 300;
@@ -258,8 +266,8 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
         {p.endMid <= p.goal
           ? `Sub-${clock(p.goal)} is on track if training goes to plan.`
           : p.end[0] <= p.goal
-            ? `Sub-${clock(p.goal)} is within reach but not banked yet: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}. Hitting the long runs and the plan's weeks is what tips it.`
-            : `Sub-${clock(p.goal)} is a stretch: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}, plus the long runs. Consistency is the biggest lever: every completed week moves the range down.`}
+            ? `Sub-${clock(p.goal)} is within reach but not banked yet. ${need(p)} Completing the plan's big weeks is what tips it.`
+            : `Sub-${clock(p.goal)} is a stretch. ${need(p)} Consistency is the biggest lever: every completed week moves the range down.`}
       </p>
       <details className="group">
         <summary className="muted cursor-pointer list-none text-xs">How this is worked out <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
