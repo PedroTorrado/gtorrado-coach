@@ -34,7 +34,7 @@ export function SupplementChecklist({ date, taken }: { date: string; taken: stri
           );
         })}
       </div>
-      {done && <p className="text-good text-xs">All three taken. +15 XP</p>}
+      {done && <p className="text-good text-xs">All three taken.</p>}
       {err && <p className="text-bad text-xs">{err}</p>}
     </div>
   );

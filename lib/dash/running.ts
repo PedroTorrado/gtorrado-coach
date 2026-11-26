@@ -1,5 +1,6 @@
 /** Running dashboard: plan progress, weekly km vs plan, long runs, easy-run pace, VO2 max, and rule-based notes. */
-import { and, asc, gte, lte } from "drizzle-orm";
+import { predictMarathon, vdotFrom, type Prediction } from "../predict";
+import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
@@ -34,8 +35,23 @@ export type RunningDash = {
   lastRun: ActivitySummary | null; // most recent run in the last 3 days
   lastPlanned: PlannedRun | null; // what the plan asked for that day
   weekSoFar: { km: number; plannedKm: number; done: number; due: number };
+  prediction: Prediction | null;
   notes: Insight[];
 };
+
+const STD = [[5000, "5K"], [10000, "10K"], [21097, "half marathon"], [42195, "marathon"]] as const;
+/** The best recent race in the activities (by VDOT), if any look like one. */
+function bestRace(runs: ActivitySummary[]) {
+  let best: { name: string; metres: number; seconds: number; date: string; v: number } | null = null;
+  for (const r of runs) {
+    if (!/\b(race|parkrun|half|marathon|10k|5k)\b/i.test(r.name ?? "") || /pace|tempo|interval/i.test(r.name ?? "")) continue;
+    const m = (r.distance_km ?? 0) * 1000, std = STD.find(([d]) => Math.abs(m - d) / d < 0.03);
+    if (!std || !r.duration_min) continue;
+    const s = r.duration_min * 60 * (std[0] / m), v = vdotFrom(std[0], s);
+    if (!best || v > best.v) best = { name: r.name ?? std[1], metres: std[0], seconds: s, date: shortDate(day(r)), v };
+  }
+  return best;
+}
 
 const isRun = (a: ActivitySummary) => /running/.test(a.type ?? "");
 const isEasy = (a: ActivitySummary) => /easy|recovery/i.test(a.name ?? "") || (!/tempo|interval|long|repeat|threshold|race/i.test(a.name ?? "") && (a.avg_hr ?? 999) <= 140);
@@ -53,7 +69,7 @@ const hardShare = (runs: ActivitySummary[]) => {
 };
 
 /** Pure: everything the page shows, from activities, the Runna plan and daily summaries. Tested without a database. */
-export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[]): RunningDash {
+export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }): RunningDash {
   const runs = acts.filter(isRun);
   const weekStarts = lastWeeks(today, 12);
   const weeks: RunWeek[] = weekStarts.map((start) => {
@@ -102,8 +118,19 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     adherence: { done: due.filter(done).length, due: due.length },
     longest4w, vo2: vo2ByWeek, nextQuality, nextKey, tomorrow, lastRun, lastPlanned,
     weekSoFar: { km: cur.km, plannedKm: round1(dueSoFar.reduce((s, p) => s + (p.distanceKm ?? 0), 0)), done: dueSoFar.filter(done).length, due: dueSoFar.length },
+    prediction: null,
     notes: [],
   };
+  const london = RACES.find((r) => r.name.includes("London"));
+  const vo2Now = [...days].reverse().map((d) => d.training?.vo2max_running as number | undefined).find((v) => typeof v === "number") ?? null;
+  const full = weeks.slice(-5, -1);
+  dash.prediction = london ? predictMarathon({
+    vo2max: vo2Now, race: bestRace(runs.filter((r) => day(r) >= addDays(today, -112))),
+    longestKm: Math.max(0, ...weeks.slice(-6).map((w) => w.longestKm)),
+    weeklyKm: full.reduce((s, w) => s + w.km, 0) / Math.max(1, full.length),
+    adherence: due.length ? due.filter(done).length / due.length : 1,
+    weeksLeft: daysBetween(today, london.date) / 7, peakLongKm: future.peakLongKm, peakWeekKm: future.peakWeekKm ?? null,
+  }) : null;
   dash.notes = runningNotes(dash);
   return dash;
 }
@@ -214,5 +241,10 @@ export async function getRunning(today = londonDate()): Promise<RunningDash> {
       .orderBy(asc(schema.runnaSessions.date)),
     daySummaries(from, today).catch(() => [] as DaySummary[]),
   ]);
-  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days);
+  const [peak] = await db().select({ km: sql<number | null>`max(${schema.runnaSessions.distanceKm})` }).from(schema.runnaSessions)
+    .where(and(gte(schema.runnaSessions.date, today), eq(schema.runnaSessions.kind, "long")));
+  const weeksAhead = await db().select({ wk: sql<string>`date_trunc('week', ${schema.runnaSessions.date}::date)`, km: sql<number>`sum(${schema.runnaSessions.distanceKm})` })
+    .from(schema.runnaSessions).where(gte(schema.runnaSessions.date, today)).groupBy(sql`1`);
+  const peakWeekKm = Math.max(0, ...weeksAhead.map((w) => Number(w.km) || 0)) || null;
+  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm });
 }

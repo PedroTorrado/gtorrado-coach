@@ -217,3 +217,54 @@ export function secToPace(s: number): string {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.round(s - m * 60)).padStart(2, "0")}`;
 }
+
+const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+/** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
+export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction }) {
+  const min = Math.min(p.end[0], p.goal) - 600, max = Math.max(p.now[1], p.end[1]) + 300;
+  const x = (s: number) => `${((s - min) / (max - min)) * 100}%`;
+  const band = (r: [number, number], cls: string) => <div className={`absolute top-0 h-full rounded-full ${cls}`} style={{ left: x(r[0]), width: `calc(${x(r[1])} - ${x(r[0])})` }} />;
+  return (
+    <section className="card space-y-4">
+      <div className="flex items-baseline justify-between">
+        <h2>Marathon estimate</h2>
+        <span className="muted text-xs">goal {clock(p.goal)}</span>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-[var(--fill)] p-3">
+          <div className="muted text-xs">If you raced it now</div>
+          <div className="mt-0.5 text-2xl font-semibold tabular-nums">{clock(p.now[0])}-{clock(p.now[1])}</div>
+        </div>
+        <div className="rounded-2xl bg-[var(--fill)] p-3">
+          <div className="muted text-xs">London, after the plan</div>
+          <div className="text-accent mt-0.5 text-2xl font-semibold tabular-nums">{clock(p.end[0])}-{clock(p.end[1])}</div>
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <div className="relative h-2.5 rounded-full bg-[var(--track)]">
+          {band(p.now, "bg-[var(--muted)] opacity-50")}
+          {band(p.end, "bg-accent")}
+          <div className="absolute -top-1 h-4.5 w-0.5 rounded bg-[var(--ink)]" style={{ left: x(p.goal) }} title="goal" />
+        </div>
+        <div className="muted relative h-4 text-[11px] tabular-nums">
+          <span className="absolute left-0">{clock(min)}</span>
+          <span className="absolute -translate-x-1/2 font-medium text-[var(--ink)]" style={{ left: x(p.goal) }}>{clock(p.goal)}</span>
+          <span className="absolute right-0">{clock(max)}</span>
+        </div>
+      </div>
+      <p className="text-sm leading-relaxed">
+        {p.end[0] <= p.goal
+          ? `Sub-${clock(p.goal)} is in range if training goes to plan.`
+          : `Sub-${clock(p.goal)} is a stretch: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}, plus the long runs. Consistency is the biggest lever: every completed week moves the range down.`}
+      </p>
+      <details className="group">
+        <summary className="muted cursor-pointer list-none text-xs">How this is worked out <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
+        <ul className="muted mt-2 space-y-1 text-xs leading-relaxed">
+          <li>Based on: {p.basis.join("; ")}.</li>
+          <li>Fitness turns into race times with Jack Daniels' running formulas. Short long runs and lower weekly volume add time over 42 km, which is why the "now" range is slower.</li>
+          <li>After the plan assumes fitness keeps improving at your current consistency and the long runs reach their planned length. Garmin's own predictor is a useful cross-check.</li>
+        </ul>
+      </details>
+    </section>
+  );
+}
