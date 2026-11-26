@@ -2,11 +2,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { guideFor } from "@/lib/exercise-guide";
-<<<<<<< HEAD
 import { isQuality } from "@/lib/runna";
 import { fitToTime, total } from "@/lib/workout-time";
-=======
->>>>>>> 07a7afadaf85b9e384d8cb3d2da3681a9306728d
 import type { Exercise, Feel, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
 
 type Time = 30 | 45 | 60;
@@ -31,25 +28,8 @@ export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: T
     ex = ex.filter((e) => e.target !== "Skip today");
     notes.push(a.feel === "tired" ? "Feeling tired: 2 sets each, stop well short of failure" + (before > ex.length ? ", and no jumps." : ".") : "Light session to protect the next run.");
   } else if (a.feel === "fresh") notes.push("Feeling fresh: go for the targets.");
-<<<<<<< HEAD
   notes.push(...fit.notes);
   const minutes = Math.max(15, Math.round(total(ex, false) / 5) * 5);
-=======
-  if (a.time < 60) {
-    const cap = a.time === 30 ? 4 : 6;
-    const warm = (e: Exercise) => /warm/i.test(e.name);
-    const keep = [...ex].filter((e) => !warm(e)).sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
-      if (a.time === 30 && e.priority === 3) return false;
-      if (a.time === 30 && e.priority === 2) return all.filter((z, j) => j < i && z.priority === 2).length < 1;
-      if (a.time === 45 && e.priority === 3) return all.filter((z, j) => j < i && z.priority === 3).length < 1;
-      return true;
-    }).slice(0, cap);
-    const dropped = ex.filter((e) => !warm(e) && !keep.includes(e)).map((e) => e.name);
-    ex = ex.filter((e) => warm(e) || keep.includes(e));
-    if (dropped.length) notes.push(`${a.time} minutes: main lifts first, dropped ${dropped.join(", ")}.`);
-  }
-  const minutes = Math.round(8 + ex.length * (light ? 4.5 : 6));
->>>>>>> 07a7afadaf85b9e384d8cb3d2da3681a9306728d
   return { exercises: ex, notes, minutes };
 }
 
