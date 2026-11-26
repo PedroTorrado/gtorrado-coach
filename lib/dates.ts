@@ -21,7 +21,7 @@ export function weekday(date: string): string {
 
 export const RACES = [
   { name: "Cascais Half", date: "2027-02-07", distanceKm: 21.1 },
-  { name: "TCS London Marathon", date: "2027-04-25", distanceKm: 42.2, goal: "sub-2:45" },
+  { name: "TCS London Marathon", date: "2027-04-25", distanceKm: 42.2, goal: "sub-3:00" },
 ];
 
 /** Runna week 1 starts Mon 26 Oct 2026 (week 4 = 16–22 Nov, per the event links). */

@@ -255,9 +255,11 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
         </div>
       </div>
       <p className="text-sm leading-relaxed">
-        {p.end[0] <= p.goal
+        {p.endMid <= p.goal
           ? `Sub-${clock(p.goal)} is on track if training goes to plan.`
-          : `Sub-${clock(p.goal)} is a stretch: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}, plus the long runs. Consistency is the biggest lever: every completed week moves the range down.`}
+          : p.end[0] <= p.goal
+            ? `Sub-${clock(p.goal)} is within reach but not banked yet: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}. Hitting the long runs and the plan's weeks is what tips it.`
+            : `Sub-${clock(p.goal)} is a stretch: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}, plus the long runs. Consistency is the biggest lever: every completed week moves the range down.`}
       </p>
       <details className="group">
         <summary className="muted cursor-pointer list-none text-xs">How this is worked out <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>

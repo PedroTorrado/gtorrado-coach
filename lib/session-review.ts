@@ -6,7 +6,7 @@ import { isQuality, repReview } from "./runna";
 
 export type CoachReview = { headline: string; went: string[]; work: string[]; next: string[] };
 
-const GOAL = 234; // 3:54/km in seconds
+const GOAL = 255; // 4:15/km (sub-3:00 marathon pace) in seconds
 const sec = (p?: string | null) => { const m = p?.match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -52,7 +52,7 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
                 : "Check the recoveries were full and that you fuelled beforehand.";
           work.push(`${dist(r.km)} reps went ${list} against ${r.target} (${counts}). ${advice}`);
         }
-        if (r === main && target < GOAL) went.push(`For context: ${r.target} is ${GOAL - target} s/km quicker than marathon goal pace (3:54). Work like this is what makes 3:54 feel controlled in April.`);
+        if (r === main && target < GOAL) went.push(`For context: ${r.target} is ${GOAL - target} s/km quicker than marathon goal pace (${fmt(GOAL)}). Work like this is what makes ${fmt(GOAL)} feel controlled in April.`);
       }
       headline = allOn ? `Excellent session: every rep on target. This is exactly how ${plan?.title ?? "it"} should be run.`
         : reps.every((r) => r.slow === 0) || reps.reduce((t, r) => t + r.slow + r.fast, 0) <= reps.reduce((t, r) => t + r.done, 0) / 4 ? `Good session. The work got done; the one thing to tidy up is pacing the reps evenly.`
