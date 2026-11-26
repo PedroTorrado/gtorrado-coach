@@ -84,7 +84,7 @@ export default async function Today() {
       <header className="flex items-start justify-between">
         <div>
           <p className="eyebrow">{fmtDate(t.date)} · Week {t.planWeek} of 26</p>
-          <div className="muted mt-2 flex items-center gap-2 text-[15px] font-semibold"><span className="brand-mark" aria-hidden>✦</span>Claudio PT</div>
+          <div className="muted mt-2 flex items-center gap-2 text-[15px] font-semibold"><img className="brand-mark" src="/icons/claudio-192.png" alt="" aria-hidden />Claudio PT</div>
           <h1 className="greeting mt-1">{greeting()}, GT</h1>
         </div>
         <Link href="/settings" aria-label="Settings" className="mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--card)] muted">

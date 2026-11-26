@@ -75,7 +75,7 @@ export function predictMarathon(x: PredictInput): Prediction | null {
     `longest run in 6 weeks ${Math.round(x.longestKm)} km, ${Math.round(x.weeklyKm)} km a week`,
     `${Math.round(x.adherence * 100)}% of plan runs done, ${Math.round(x.weeksLeft)} weeks to go${x.peakLongKm ? `, long runs building to ${Math.round(x.peakLongKm)} km` : ""}${x.peakWeekKm ? ` and weeks up to ${Math.round(x.peakWeekKm)} km` : ""}`,
   ].filter((s): s is string => Boolean(s));
-  const goal = 2 * 3600 + 45 * 60;
+  const goal = 3 * 3600; // sub-3:00
   let lo = 40, hi = 80; // VDOT that, with the end-of-plan endurance, gives the goal time
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; (raceTime(m) * (1 + eEnd) > goal ? (lo = m) : (hi = m)); }
   return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max };

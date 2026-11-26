@@ -37,7 +37,7 @@ describe("coach review", () => {
       [{ date: "2026-11-27", kind: "easy", title: "Easy Run", distanceKm: 12, easyPaceLimit: "5:05" }, { date: "2026-11-28", kind: "long", title: "Long Run 26km", distanceKm: 26, easyPaceLimit: null }])!;
     expect(r.headline).toMatch(/^Good session/);
     expect(r.went.join(" ")).toMatch(/1\.2 km reps right on 3:45: 3:45, 3:42, 3:42, 3:43/);
-    expect(r.went.join(" ")).toMatch(/9 s\/km quicker than marathon goal pace/);
+    expect(r.went.join(" ")).toMatch(/30 s\/km quicker than marathon goal pace/);
     expect(r.went.join(" ")).toMatch(/Warm-up at 5:31\/km/);
     expect(r.work.join(" ")).toMatch(/400 m reps went 3:29, 3:35, 3:29, 3:19 against 3:30 \(2 on target, 1 quicker, 1 slower\). The last one turned into a sprint finish/);
     expect(r.next.join(" ")).toMatch(/Long Run 26km on Saturday/);
