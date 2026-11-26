@@ -119,3 +119,17 @@ describe("strength templates", () => {
     expect(all("one")).toMatch(/squat[\s\S]*Hip thrust[\s\S]*Bench/i);
   });
 });
+
+import { guideFor } from "./exercise-guide";
+describe("exercise guide", () => {
+  it("covers every exercise in the plan and the home sessions", () => {
+    const t = { lower: defaultSession("lower"), upper: defaultSession("upper"), full: defaultSession("full") };
+    for (const k of ["lower", "upper", "full"] as const) for (const i of sessionItems(k, t)) {
+      const row = /warm/i.test(i.name) ? `${i.name}: ${i.target}` : i.name;
+      expect(guideFor(row).length, row).toBeGreaterThan(0);
+    }
+    expect(guideFor("Superset: Bench press + One-arm DB row").map((g) => g.name)).toEqual(["Bench press", "One-arm DB row"]);
+    expect(guideFor("Warm-up: Hip abduction machine 1x15")[0].why).toMatch(/glutes/);
+    expect(guideFor("Bulgarian split squat (backpack)")[0].how).toMatch(/Back foot/);
+  });
+});
