@@ -7,6 +7,7 @@ export type Insight = {
   level: "good" | "info" | "watch" | "act";
   text: string;
   source?: "rules" | "ai";
+  group?: "last" | "plan" | "next"; // optional sections: last session, how the plan is going, coming up
 };
 
 const ORDER: Record<Insight["level"], number> = { act: 0, watch: 1, good: 2, info: 3 };

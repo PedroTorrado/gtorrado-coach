@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { guideFor } from "@/lib/exercise-guide";
 import type { Exercise, Feel, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
 
 type Time = 30 | 45 | 60;
@@ -24,18 +25,36 @@ export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: T
   } else if (a.feel === "fresh") notes.push("Feeling fresh: go for the targets.");
   if (a.time < 60) {
     const cap = a.time === 30 ? 4 : 6;
-    const keep = [...ex].sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
+    const warm = (e: Exercise) => /warm/i.test(e.name);
+    const keep = [...ex].filter((e) => !warm(e)).sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
       if (a.time === 30 && e.priority === 3) return false;
       if (a.time === 30 && e.priority === 2) return all.filter((z, j) => j < i && z.priority === 2).length < 1;
       if (a.time === 45 && e.priority === 3) return all.filter((z, j) => j < i && z.priority === 3).length < 1;
       return true;
     }).slice(0, cap);
-    const dropped = ex.filter((e) => !keep.includes(e)).map((e) => e.name);
-    ex = ex.filter((e) => keep.includes(e));
+    const dropped = ex.filter((e) => !warm(e) && !keep.includes(e)).map((e) => e.name);
+    ex = ex.filter((e) => warm(e) || keep.includes(e));
     if (dropped.length) notes.push(`${a.time} minutes: main lifts first, dropped ${dropped.join(", ")}.`);
   }
   const minutes = Math.round(8 + ex.length * (light ? 4.5 : 6));
   return { exercises: ex, notes, minutes };
+}
+
+function Guides({ row }: { row: string }) {
+  const gs = guideFor(row);
+  if (!gs.length) return <p className="muted ml-8 mt-2 text-xs">No notes for this one yet.</p>;
+  return (
+    <div className="ml-8 mt-2 space-y-3 rounded-2xl bg-[var(--card)] p-3 text-sm" style={{ animation: "fade .25s var(--ease)" }}>
+      {gs.map((g) => (
+        <div key={g.name} className="space-y-1">
+          {gs.length > 1 && <div className="font-medium">{g.name}</div>}
+          <p><span className="font-medium">How: </span>{g.how}</p>
+          <p><span className="font-medium">Tip: </span>{g.tip}</p>
+          <p className="muted"><span className="font-medium">Why: </span>{g.why}</p>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function Segmented<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
@@ -57,6 +76,7 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
   const [feel, setFeel] = useState<Feel>(w.feel?.feel ?? "ok");
   const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");
   const r = useMemo(() => adjust(w, home, { time, feel, where }), [w, home, time, feel, where]);
+  const [openEx, setOpenEx] = useState<string | null>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", k); document.body.style.overflow = "hidden";
@@ -86,15 +106,20 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
         </div>
 
         {r.notes.length > 0 && <div className="mt-4 space-y-0.5">{r.notes.map((x) => <p key={x} className="text-sm text-accent">{x}</p>)}</div>}
-        <ol className="mt-3 space-y-3">
+        <p className="muted mt-3 text-xs">Tap an exercise for how to do it and why it's in your plan.</p>
+        <ol className="mt-2 space-y-3">
           {r.exercises.map((e, i) => (
-            <li key={e.name} className="flex gap-3">
-              <span className="muted w-5 shrink-0 pt-0.5 text-sm tabular-nums">{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <div className="font-medium">{e.name}</div>
-                <div className="text-accent text-sm font-medium">{e.target}</div>
-                {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
-              </div>
+            <li key={e.name}>
+              <button type="button" onClick={() => setOpenEx(openEx === e.name ? null : e.name)} aria-expanded={openEx === e.name} className="flex w-full gap-3 text-left">
+                <span className="muted w-5 shrink-0 pt-0.5 text-sm tabular-nums">{i + 1}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{e.name}</div>
+                  <div className="text-accent text-sm font-medium">{e.target}</div>
+                  {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
+                </div>
+                <span className={`muted shrink-0 pt-0.5 text-xs transition-transform ${openEx === e.name ? "rotate-90" : ""}`} aria-hidden>›</span>
+              </button>
+              {openEx === e.name && <Guides row={/warm/i.test(e.name) ? `${e.name}: ${e.target}` : e.name} />}
             </li>
           ))}
         </ol>
