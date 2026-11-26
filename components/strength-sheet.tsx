@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { guideFor } from "@/lib/exercise-guide";
+import { isQuality } from "@/lib/runna";
+import { fitToTime, total } from "@/lib/workout-time";
 import type { Exercise, Feel, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
 
 type Time = 30 | 45 | 60;
@@ -17,26 +19,17 @@ export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: T
   const light = a.feel === "tired" || w.planLight;
   let ex: Exercise[] = a.where === "home" && !w.day.session?.startsWith("home") ? (LEGS.includes(w.day.session ?? "") ? home.legs : home.upper) : w.exercises;
   if (a.where === "home" && !w.day.session?.startsWith("home")) notes.push("No gym: swapped to the home version with a band, a step and a backpack.");
-  ex = ex.map((e) => ({ ...e, target: light ? e.lightTarget : e.target }));
+  const run = w.day.run;
+  const hardRunToday = run && (isQuality(run.kind) || run.kind === "long") ? run.title : null;
+  const fit = fitToTime(ex, a.time, { light, hardRunToday, legsLight: w.planLight, tired: a.feel === "tired", home: a.where === "home" || Boolean(w.day.session?.startsWith("home")) });
+  ex = fit.exercises.map((e) => ({ ...e, target: light ? e.lightTarget : e.target }));
   if (light) {
     const before = ex.length;
     ex = ex.filter((e) => e.target !== "Skip today");
     notes.push(a.feel === "tired" ? "Feeling tired: 2 sets each, stop well short of failure" + (before > ex.length ? ", and no jumps." : ".") : "Light session to protect the next run.");
   } else if (a.feel === "fresh") notes.push("Feeling fresh: go for the targets.");
-  if (a.time < 60) {
-    const cap = a.time === 30 ? 4 : 6;
-    const warm = (e: Exercise) => /warm/i.test(e.name);
-    const keep = [...ex].filter((e) => !warm(e)).sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
-      if (a.time === 30 && e.priority === 3) return false;
-      if (a.time === 30 && e.priority === 2) return all.filter((z, j) => j < i && z.priority === 2).length < 1;
-      if (a.time === 45 && e.priority === 3) return all.filter((z, j) => j < i && z.priority === 3).length < 1;
-      return true;
-    }).slice(0, cap);
-    const dropped = ex.filter((e) => !warm(e) && !keep.includes(e)).map((e) => e.name);
-    ex = ex.filter((e) => warm(e) || keep.includes(e));
-    if (dropped.length) notes.push(`${a.time} minutes: main lifts first, dropped ${dropped.join(", ")}.`);
-  }
-  const minutes = Math.round(8 + ex.length * (light ? 4.5 : 6));
+  notes.push(...fit.notes);
+  const minutes = Math.max(15, Math.round(total(ex, false) / 5) * 5);
   return { exercises: ex, notes, minutes };
 }
 
@@ -71,7 +64,9 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
 }
 
 function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; onClose: () => void }) {
-  const start: Time = (w.minutes ?? 50) <= 35 ? 30 : (w.minutes ?? 50) <= 50 ? 45 : 60;
+  // The plan's session is the 45-minute base; the bigger 2-day and 1-day sessions start at 60.
+  const base = total(w.exercises, false);
+  const start: Time = w.day.session?.startsWith("home") ? 30 : base > 52 ? 60 : 45;
   const [time, setTime] = useState<Time>(start);
   const [feel, setFeel] = useState<Feel>(w.feel?.feel ?? "ok");
   const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");

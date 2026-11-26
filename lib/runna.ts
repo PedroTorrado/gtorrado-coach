@@ -20,7 +20,7 @@ export type ParsedRunna = {
   segments: RunnaSegment[];
   completed: boolean;
   garminActivityId: number | null;
-  actual: { distanceKm?: number; time?: string; avgPace?: string } | null;
+  actual: { distanceKm?: number; time?: string; avgPace?: string; laps?: { km: number; pace: string }[] } | null;
   confident: boolean; // false → worth an LLM pass
 };
 
@@ -29,7 +29,7 @@ const KINDS: [RegExp, string][] = [
   [/easy run|recovery run/i, "easy"],
   [/tempo/i, "tempo"],
   [/threshold/i, "threshold"],
-  [/interval|repeats|fartlek|hill/i, "intervals"],
+  [/interval|repeats|fartlek|hill|broken|over.?unders?|pyramid|ladder|cruise|progression|strides/i, "intervals"],
   [/race|marathon|half/i, "race"],
   [/stretch|mobility|stability/i, "stretch"],
   [/strength/i, "strength"],
@@ -84,7 +84,9 @@ export function parseRunna(title: string, description: string | null | undefined
     const d = desc.match(/Distance:\s*([\d.]+)\s*km/i);
     const t = desc.match(/Time:\s*([\d:]+)/i);
     const p = desc.match(/Avg Pace:\s*([\d:]+)\s*\/km/i);
-    actual = { distanceKm: d ? Number(d[1]) : undefined, time: t?.[1], avgPace: p?.[1] };
+    const lapText = desc.split("♻️ Laps:")[1]?.split("📲")[0] ?? "";
+    const laps = [...lapText.matchAll(/([\d.]+)\s*km\s*@\s*(\d+:\d{2})\s*\/km/g)].map((m) => ({ km: Number(m[1]), pace: m[2] }));
+    actual = { distanceKm: d ? Number(d[1]) : undefined, time: t?.[1], avgPace: p?.[1], ...(laps.length ? { laps } : {}) };
   }
 
   // The plan text: after "📋 Description:" on completed events, otherwise the whole description;
@@ -123,13 +125,17 @@ export function parseRunna(title: string, description: string | null | undefined
   }
 
   const easyLimit = plan.match(/no faster than (\d+:\d{2})\/km/);
-  const kind = kindOf(headerParts[0] ?? "", title, plan);
+  // Completed events lose Runna's "Intervals • 12km" header, so a title like "Broken Miles" says nothing:
+  // fall back to the structure (any block at a set pace is a quality session).
+  let kind = kindOf(headerParts[0] ?? "", title, plan);
+  if (kind === "other" && segments.some((s) => s.effort === "hard")) kind = segments.some((s) => s.reps && s.effort === "hard") ? "intervals" : "tempo";
+  const segKm = segments.reduce((t, s) => t + (s.km ?? 0) * (s.reps ?? 1), 0);
   const confident = stretchish || kind === "stretch" || segments.length > 0;
 
   return {
     kind,
     title: title.replace(/^[^\p{L}\d]+/u, "").replace(/\s*•.*$/, "").trim(),
-    distanceKm: headerKm ? Number(headerKm.replace("km", "")) : titleKm ? Number(titleKm[1]) : null,
+    distanceKm: headerKm ? Number(headerKm.replace("km", "")) : titleKm ? Number(titleKm[1]) : segKm > 0 ? Math.round(segKm * 10) / 10 : null,
     durationMin: dMin ?? null,
     durationMaxMin: dMax ?? dMin ?? null,
     easyPaceLimit: easyLimit?.[1] ?? null,
@@ -156,4 +162,31 @@ export function describe(p: Pick<ParsedRunna, "segments" | "easyPaceLimit" | "di
       return `${s.reps ? `${s.reps}× ` : ""}${dist}${pace}`;
     })
     .join(", ");
+}
+
+const sec = (p: string) => { const [m, s] = p.split(":").map(Number); return m * 60 + s; };
+const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+
+/** Pure: how the hard reps went against Runna's target paces, from the laps Runna writes on the completed event. */
+export function repReview(segments: RunnaSegment[], laps: { km: number; pace: string }[] | undefined) {
+  if (!laps?.length) return [];
+  const used = new Set<number>();
+  const out: { km: number; target: string; planned: number; done: number; onPace: number; slow: number; fast: number; range: string }[] = [];
+  for (const s of segments) {
+    if (s.effort !== "hard" || !s.km || !s.pace) continue;
+    const planned = s.reps ?? 1;
+    const lo = sec(s.paceMin ?? s.pace) - 3, hi = sec(s.paceMax ?? s.pace) + 3;
+    const paces: number[] = [];
+    // Claim laps of the same length (within 6%), in order, one per planned rep.
+    laps.forEach((l, j) => {
+      if (paces.length < planned && !used.has(j) && Math.abs(l.km - s.km!) / s.km! <= 0.06) { used.add(j); paces.push(sec(l.pace)); }
+    });
+    if (!paces.length) continue;
+    out.push({
+      km: s.km, target: s.pace, planned, done: paces.length,
+      onPace: paces.filter((t) => t >= lo && t <= hi).length, slow: paces.filter((t) => t > hi).length, fast: paces.filter((t) => t < lo).length,
+      range: paces.length > 1 ? `${fmt(Math.min(...paces))}-${fmt(Math.max(...paces))}` : fmt(paces[0]),
+    });
+  }
+  return out;
 }

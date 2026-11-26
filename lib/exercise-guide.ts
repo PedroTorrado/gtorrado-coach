@@ -112,6 +112,21 @@ const G: [RegExp, Omit<Guide, "name">][] = [
     tip: "Light weight and slow. Feel it at the back of the shoulders.",
     why: "Counters hunching forward, which helps posture on long runs.",
   }],
+  [/pallof/i, {
+    how: "Band or cable at chest height, stand side-on. Press your hands straight out, hold 2 seconds without letting the band twist you, bring them back.",
+    tip: "Hips and shoulders stay square: the point is to resist the rotation.",
+    why: "Anti-rotation core strength keeps your trunk steady so leg power isn't wasted late in a race.",
+  }],
+  [/tibialis/i, {
+    how: "Back against a wall, heels about a foot out. Lift your toes as high as you can, lower slowly.",
+    tip: "Slow and full range. It burns quickly: that's normal.",
+    why: "Strong shins are the best defence against shin splints as mileage climbs.",
+  }],
+  [/rdl|romanian/i, {
+    how: "Dumbbell in the opposite hand, stand on one leg with a soft knee. Hinge forward with a flat back until you feel the hamstring stretch, then stand tall.",
+    tip: "Hips stay level: imagine a glass of water on your lower back.",
+    why: "Hamstring and glute strength on one leg, plus balance, exactly what each stride asks for.",
+  }],
   [/hanging leg raise/i, {
     how: "Hang from a bar, curl your knees or straight legs up by tilting the pelvis, lower slowly without swinging.",
     tip: "Knees bent is fine. No momentum.",

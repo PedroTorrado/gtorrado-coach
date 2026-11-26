@@ -8,12 +8,13 @@ import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
 import { byPriority, type Insight } from "./insights";
-import { isQuality } from "./runna";
+import { isQuality, repReview } from "./runna";
+import type { RunnaSegment } from "@/db/schema";
 import { SUPPLEMENTS, takenOn } from "./supplements";
 import { KEY_LIFTS, topSet } from "./dash/strength";
 import { avg, paceSec } from "./weeks";
 
-export type Planned = { date: string; kind: string; title: string; distanceKm: number | null; easyPaceLimit: string | null };
+export type Planned = { date: string; kind: string; title: string; distanceKm: number | null; easyPaceLimit: string | null; segments?: RunnaSegment[] | null; actual?: { laps?: { km: number; pace: string }[] } | null };
 
 export type WorkoutReview = {
   id: number; title: string; type: string; time: string | null;
@@ -58,7 +59,10 @@ export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: str
   const z = zones(a);
   const km = a.distance_km ?? 0;
   const te = num(a.aerobic_te);
-  const kind = plan?.kind ?? (/race|parkrun|half|marathon/i.test(a.name ?? "") ? "race" : /long/i.test(a.name ?? "") ? "long" : /tempo|interval|repeat|threshold/i.test(a.name ?? "") ? "tempo" : "easy");
+  // Runna names the Garmin activity "W5 Thu Intervals - Broken Miles", so the name backs up a vague plan kind.
+  const n = a.name ?? "";
+  const byName = /race|parkrun|half|marathon/i.test(n) ? "race" : /long/i.test(n) ? "long" : /interval|repeat|fartlek|broken|hill/i.test(n) ? "intervals" : /tempo|threshold|over.?under|progression/i.test(n) ? "tempo" : /easy|recovery/i.test(n) ? "easy" : null;
+  const kind = plan && plan.kind !== "other" ? plan.kind : byName ?? (plan ? "other" : "easy");
 
   if (!plan) {
     out.push({ code: code("unplanned"), level: "info", text: `Extra run, not in the Runna plan (${km.toFixed(1)} km). Fine if it was easy; extras shouldn't eat into the key sessions.` });
@@ -70,7 +74,7 @@ export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: str
     else out.push({ code: code("dist-ok"), level: "good", text: `${plan.title}: done, ${km.toFixed(1)} km.` });
   }
 
-  if (kind === "easy" || kind === "other") {
+  if (kind === "easy") {
     if (z && z.z3up > 0.3) {
       out.push({ code: code("easy-hard"), level: "watch", text: `Too hard for an easy run: ${pct(z.z3up)} of the time in zone 3+${a.avg_hr ? ` (avg HR ${Math.round(a.avg_hr)})` : ""}. Easy days build the engine only if they're easy: next time slow down until HR stays in zone 2.` });
     } else if (z) {
@@ -84,6 +88,16 @@ export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: str
     if ((a.duration_min ?? 0) >= 90) out.push({ code: code("long-fuel"), level: "info", text: "Over 90 minutes: did you take 60-90 g carbs an hour? Note what you used below so race-day fuelling gets practised." });
   } else if (isQuality(kind)) {
     out.push({ code: code("quality"), level: "good", text: `Quality session done${z ? `: ${Math.round(z.z45min)} min in zones 4-5` : ""}${a.avg_hr ? `, avg HR ${Math.round(a.avg_hr)}` : ""}${a.te_label ? ` (Garmin: ${String(a.te_label).toLowerCase().replace(/_/g, " ")})` : ""}.` });
+    for (const r of repReview(plan?.segments ?? [], plan?.actual?.laps)) {
+      const dist = r.km >= 1 ? `${r.km} km` : `${Math.round(r.km * 1000)} m`;
+      const all = r.done === r.planned ? `all ${r.done}` : `${r.done} of ${r.planned}`;
+      if (r.onPace === r.done) out.push({ code: code(`reps-${r.km}`), level: "good", text: `${dist} reps: ${all} on target (${r.range}/km vs ${r.target}).` });
+      else {
+        const parts = [`${r.onPace} on target`, r.fast ? `${r.fast} faster` : "", r.slow ? `${r.slow} slower` : ""].filter(Boolean).join(", ");
+        const tip = r.fast > r.slow ? " Hit the pace rather than beat it: the extra speed costs recovery for the next key session." : r.slow > r.fast ? " Check sleep and fuelling before the next one; if it keeps happening, the paces may be a step too fast for now." : " Aim for even reps next time.";
+        out.push({ code: code(`reps-${r.km}`), level: r.onPace >= r.done / 2 ? "good" : "watch", text: `${dist} reps: ${r.range}/km vs ${r.target} target (${parts}).${tip}` });
+      }
+    }
     if (kind === "race") {
       const p = paceSec(a.avg_pace);
       out.push({ code: code("race"), level: "good", text: `Race done! ${km.toFixed(1)} km at ${a.avg_pace ?? "?"}.${p ? ` Marathon goal pace is 3:54/km; this was ${p <= 234 ? "at or faster than" : `${p - 234} s/km slower than`} that.` : ""} Take 2-3 easy days before the next hard session.` });
@@ -137,7 +151,7 @@ export async function getDayReviews(today = londonDate()): Promise<{ today: DayR
   const y = addDays(today, -1);
   const [acts, plan, days, taken] = await Promise.all([
     activities(y, today, undefined, 50).catch(() => [] as ActivitySummary[]),
-    db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title, distanceKm: schema.runnaSessions.distanceKm, easyPaceLimit: schema.runnaSessions.easyPaceLimit })
+    db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title, distanceKm: schema.runnaSessions.distanceKm, easyPaceLimit: schema.runnaSessions.easyPaceLimit, segments: schema.runnaSessions.segments, actual: schema.runnaSessions.actual })
       .from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, y), lte(schema.runnaSessions.date, today))).orderBy(asc(schema.runnaSessions.date)),
     daySummaries(addDays(today, -30), today).catch(() => [] as DaySummary[]),
     takenOn([y, today]),
