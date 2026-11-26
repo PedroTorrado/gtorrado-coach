@@ -30,7 +30,12 @@ describe("buildRunning", () => {
     const d = buildRunning("2026-11-25", acts, plan, []);
     expect(d.thisWeek).toMatchObject({ km: 12.3, plannedKm: 30, done: 1, planned: 3 });
     expect(d.thisWeek.missed.map((m) => m.title)).toEqual(["Easy Run"]);
-    expect(d.notes[0].code).toBe("run-missed-2026-11-24");
+    const plan_ = d.notes.filter((n) => n.group === "plan");
+    expect(plan_[0].code).toBe("run-missed-2026-11-24");
+    expect(d.notes[0].group).toBe("last"); // the latest run is reviewed first
+    expect(d.notes[0].text).toMatch(/^Last run \(/);
+    expect(d.notes.some((n) => n.code === "run-week-so-far")).toBe(true);
+    expect(d.notes.at(-1)?.group).toBe("next");
     expect(d.notes.some((n) => n.code === "run-easy-too-hard")).toBe(true);
     expect(d.longest4w).toBe(22);
     expect(d.nextQuality?.title).toBe("1km Repeats");

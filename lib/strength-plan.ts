@@ -11,11 +11,12 @@ import { activities, daySummaries, type ActivitySummary, type DaySummary } from 
 import { isQuality } from "./runna";
 import { getSetting, setSetting } from "./settings";
 import { mondayOf } from "./weeks";
+import { defaultSession, parsePlanSession, sessionItems, SPLIT_WHY, toExercise, type PlanSession, type PlanType, type Templates } from "./strength-templates";
 
 export type DayMode = "gym" | "home" | "off";
-export type SessionKind = "lower" | "upper" | "full" | "home-legs" | "home-upper";
+export type SessionKind = "lower" | "upper" | "full" | "a" | "b" | "one" | "home-legs" | "home-upper";
 export const SESSION_TITLE: Record<SessionKind, string> = {
-  lower: "Lower", upper: "Upper + Core", full: "Full body", "home-legs": "Home: legs + core", "home-upper": "Home: upper + core",
+  lower: "Lower", upper: "Upper + Core", full: "Full Body", a: "Strength A: legs + push", b: "Strength B: hips + pull", one: "Strength: all-in-one", "home-legs": "Home: legs + core", "home-upper": "Home: upper + core",
 };
 
 /** priority 1 = main lift, 2 = runner-specific (plyos, calves, Copenhagen), 3 = accessory. The pop-up trims by priority. */
@@ -40,7 +41,7 @@ export type StrengthPlan = {
   home: { legs: Exercise[]; upper: Exercise[] };
 };
 
-const LEGS: SessionKind[] = ["lower", "full", "home-legs"];
+const LEGS: SessionKind[] = ["lower", "full", "a", "b", "one", "home-legs"];
 const isLegs = (k: SessionKind | null) => k !== null && LEGS.includes(k);
 const day = (a: ActivitySummary) => (a.start_local ?? "").slice(0, 10);
 
@@ -125,18 +126,23 @@ export type WeekInput = {
 };
 
 const kindOfName = (n: string): SessionKind | null =>
-  /full/i.test(n) ? "full" : /lower|leg/i.test(n) ? "lower" : /upper/i.test(n) ? "upper" : /home/i.test(n) ? "home-legs" : null;
+  /all-in-one/i.test(n) ? "one" : /strength a\b/i.test(n) ? "a" : /strength b\b/i.test(n) ? "b"
+    : /full/i.test(n) ? "full" : /lower|leg/i.test(n) ? "lower" : /upper/i.test(n) ? "upper" : /home/i.test(n) ? "home-legs" : null;
 
 const runText = (r: { title: string; kind: string } | undefined) => (r ? r.title : "a rest day");
 
 export function planWeek(w: WeekInput): PlanDay[] {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(w.start, i));
   const done: Record<string, string> = Object.fromEntries(Object.entries(w.done).filter(([d]) => dates.includes(d)));
-  const doneKinds = Object.values(done).map(kindOfName).filter(Boolean) as SessionKind[];
+  const n0 = dates.filter((d) => w.modes[d] === "gym").length;
+  // A session from the 3-day plan counts towards the matching 2-day or 1-day session.
+  const equiv = (k: SessionKind): SessionKind => (n0 === 2 ? (k === "lower" ? "a" : k === "full" || k === "upper" ? "b" : k) : n0 === 1 && ["lower", "upper", "full", "a", "b"].includes(k) ? "one" : k);
+  const doneKinds = (Object.values(done).map(kindOfName).filter(Boolean) as SessionKind[]).map(equiv);
   const gymDays = dates.filter((d) => w.modes[d] === "gym");
   const homeDays = dates.filter((d) => w.modes[d] === "home");
   const n = gymDays.length;
-  const want: SessionKind[] = n >= 4 ? ["lower", "upper", "full", "upper"] : n === 3 ? ["lower", "upper", "full"] : n === 2 ? ["lower", "upper"] : n === 1 ? ["full"] : [];
+  // 3 days = the plan as written; 2 and 1 days get their own splits built from it.
+  const want: SessionKind[] = n >= 4 ? ["lower", "upper", "full", "upper"] : n === 3 ? ["lower", "upper", "full"] : n === 2 ? ["a", "b"] : n === 1 ? ["one"] : [];
   const homeWant: SessionKind[] = homeDays.map((_, i) => (i % 2 === 0 ? (n >= 2 ? "home-upper" : "home-legs") : (n >= 2 ? "home-legs" : "home-upper")));
 
   // Cost of putting legs on a day: worst the day before a long run, then before a quality run, then on the long run day.
@@ -162,6 +168,13 @@ export function planWeek(w: WeekInput): PlanDay[] {
     const tomorrow = w.runs[addDays(d, 1)];
     // With 3+ gym days, a full-body session the day before a long or hard run becomes upper so the legs stay fresh.
     const swap = k === "full" && n >= 3 && legCost(d) >= 6;
+    if (k === "a" || k === "b" || k === "one") {
+      assigned[d] = k;
+      why[d] = (k === "a" ? "Strength A goes on your gym day furthest from a hard run: it's the heaviest on the legs."
+        : k === "b" ? "Strength B on your other gym day: hips and hamstrings, lighter on the quads than A."
+          : "Your only gym day this week, so one session covers the essentials.") + (legCost(d) >= 6 ? ` Tomorrow is ${runText(tomorrow)}: kept light.` : "");
+      continue;
+    }
     assigned[d] = swap ? "upper" : k;
     why[d] = k === "lower"
       ? (legCost(d) >= 6
@@ -225,7 +238,7 @@ export function suggestFeel(r: Recovery): { feel: Feel; reason: string } | null 
 }
 
 /** The full workout for a planned day. Recovery data only exists for today. */
-export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY): TodayWorkout | null {
+export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates): TodayWorkout | null {
   if (!d.session || d.done) return null;
   const why = [...(d.why ? [d.why] : []), ...d.flags];
   let light = d.light;
@@ -236,22 +249,24 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
     const ex = HOME[d.session].map(homeExercise);
     return { day: { ...d, light }, exercises: ex, why, minutes: 30, feel, planLight: d.light };
   }
-  const withSets = history.filter((a) => a.description && parseSession(a.description).length > 0);
-  const lastOf = (k: SessionKind) => withSets.find((a) => kindOfName(a.name ?? "") === k);
-  let src: LoggedExercise[] = [];
-  if (d.session === "full") {
-    const lo = lastOf("lower") ? parseSession(lastOf("lower")!.description!) : [];
-    const up = lastOf("upper") ? parseSession(lastOf("upper")!.description!) : [];
-    const pick = (xs: LoggedExercise[], re: RegExp) => xs.filter((e) => re.test(e.name));
-    src = [...pick(lo, /pogo|squat|step up|copenhagen|calf/i), ...pick(up, /bench|pulldown|row|knee raise/i)];
-    why.push("The key lifts from your last Lower and Upper in one session");
-  } else {
-    const last = lastOf(d.session);
-    src = last ? parseSession(last.description!) : [];
-    if (last) why.push(`Based on your last ${SESSION_TITLE[d.session]} (${day(last).slice(8)}/${day(last).slice(5, 7)})`);
-  }
-  const minutes = d.session === "full" ? 55 : withSets.find((a) => kindOfName(a.name ?? "") === d.session)?.duration_min ?? 50;
-  return { day: { ...d, light }, exercises: src.map((e) => progress(e, false)) /* light targets ride along; the UI picks */, why, minutes: Math.round(light ? minutes * 0.75 : minutes), feel, planLight: d.light };
+  const t = templates ?? { lower: defaultSession("lower"), upper: defaultSession("upper"), full: defaultSession("full") };
+  const kind = d.session as "lower" | "upper" | "full" | "a" | "b" | "one";
+  const logged = history.filter((a) => a.description).map((a) => parseSession(a.description!)).filter((x) => x.length);
+  const items = sessionItems(kind, t);
+  if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
+  else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
+  const minutes = { lower: 50, upper: 55, full: 50, a: 55, b: 55, one: 60 }[kind];
+  return { day: { ...d, light }, exercises: items.map((i) => toExercise(i, logged)), why, minutes: Math.round(light ? minutes * 0.75 : minutes), feel, planLight: d.light };
+}
+
+/** The plan's sessions for the week of `date`: that week's calendar event per type, else the latest before it, else the built-in copy. */
+export function templatesFor(date: string, sessions: (PlanSession & { date: string })[]): Templates {
+  const mon = mondayOf(date);
+  const pickT = (type: PlanType) => {
+    const ofType = sessions.filter((s) => s.type === type).sort((a, b) => a.date.localeCompare(b.date));
+    return ofType.find((s) => mondayOf(s.date) === mon) ?? [...ofType].reverse().find((s) => s.date <= date) ?? ofType[0] ?? defaultSession(type);
+  };
+  return { lower: pickT("lower"), upper: pickT("upper"), full: pickT("full") };
 }
 
 // ---------- Loading ----------
@@ -272,14 +287,15 @@ export async function saveWeekModes(monday: string, modes: Record<string, DayMod
 export async function getStrengthPlan(today = londonDate()): Promise<StrengthPlan> {
   const mon = mondayOf(today), next = addDays(mon, 7), end = addDays(mon, 14);
   const [gym, runs, acts, days] = await Promise.all([
-    db().select({ date: schema.calendarEvents.startDate }).from(schema.calendarEvents)
-      .where(and(eq(schema.calendarEvents.calendar, "strength"), gte(schema.calendarEvents.startDate, mon), lte(schema.calendarEvents.startDate, end))),
+    db().select({ date: schema.calendarEvents.startDate, title: schema.calendarEvents.title, description: schema.calendarEvents.description }).from(schema.calendarEvents)
+      .where(and(eq(schema.calendarEvents.calendar, "strength"), gte(schema.calendarEvents.startDate, addDays(mon, -42)), lte(schema.calendarEvents.startDate, end))),
     db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title }).from(schema.runnaSessions)
       .where(and(gte(schema.runnaSessions.date, mon), lte(schema.runnaSessions.date, end))).orderBy(asc(schema.runnaSessions.date)),
     activities(addDays(today, -60), today, "strength", 60).catch(() => [] as ActivitySummary[]),
     daySummaries(addDays(today, -1), today).catch(() => [] as DaySummary[]),
   ]);
-  const planned = gym.map((g) => g.date);
+  const planned = gym.filter((g) => g.date >= mon).map((g) => g.date);
+  const planSessions = gym.flatMap((g) => { const p = g.description ? parsePlanSession(g.description, g.title) : null; return p ? [{ ...p, date: g.date }] : []; });
   const runMap: Record<string, { title: string; kind: string }> = {};
   for (const r of runs) if (r.kind !== "strength" && r.kind !== "stretch" && !runMap[r.date]) runMap[r.date] = { title: r.title, kind: r.kind };
   const done: Record<string, string> = {};
@@ -297,7 +313,7 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
   const recovery = { sleepH: num(t?.sleep?.total_h), hrvStatus: (t?.hrv?.status as string) ?? null, readiness: num(t?.training_readiness?.score), bodyBattery: num(t?.daily?.body_battery_at_wake) };
   const todayDay = all.find((d) => d.date === today)!;
   const workouts: Record<string, TodayWorkout> = {};
-  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY); if (w) workouts[d.date] = w; }
+  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions)); if (w) workouts[d.date] = w; }
   return {
     today, weeks, preview, workouts,
     home: { legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) },

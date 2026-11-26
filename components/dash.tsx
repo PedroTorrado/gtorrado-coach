@@ -22,6 +22,12 @@ export function Stats({ children }: { children: React.ReactNode }) {
 }
 
 /** The section's live comments. Rule-based today; GT can reply to any of them and the coach reconsiders. */
+const GROUPS = [
+  { key: "last", label: "Last session" },
+  { key: "plan", label: "How the plan is going" },
+  { key: "next", label: "Coming up" },
+] as const;
+
 export async function CoachNotes({ items, tab, updated, date, replies, title = "Coach notes", askLink = true }: {
   items: Insight[]; tab: string; updated?: string | null; date: string;
   replies?: Record<string, ReplyView[]>; title?: string; askLink?: boolean;
@@ -33,7 +39,18 @@ export async function CoachNotes({ items, tab, updated, date, replies, title = "
         <h2 className="font-semibold">{title}</h2>
         {updated && <span className="muted text-xs">updated {updated}</span>}
       </div>
-      {items.length ? (
+      {items.length && items.some((i) => i.group) ? (
+        <div className="space-y-4">
+          {GROUPS.filter((g) => items.some((i) => i.group === g.key)).map((g) => (
+            <div key={g.key} className="space-y-2">
+              <div className="eyebrow">{g.label}</div>
+              <ul className="space-y-3">
+                {items.filter((i) => i.group === g.key).map((i) => <NoteItem key={i.code} note={i} date={date} replies={r[`${date}|${i.code}`] ?? []} />)}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : items.length ? (
         <ul className="space-y-3">
           {items.map((i) => <NoteItem key={i.code} note={i} date={date} replies={r[`${date}|${i.code}`] ?? []} />)}
         </ul>

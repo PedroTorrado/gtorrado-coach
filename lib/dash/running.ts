@@ -4,13 +4,15 @@ import { db, schema } from "@/db";
 import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
-import { isQuality } from "../runna";
+import { describe, isQuality } from "../runna";
+import { workoutNotes } from "../review";
+import type { RunnaSegment } from "@/db/schema";
 import { avg, inWeek, lastWeeks, paceSec, round1, shortDate, weekdayShort } from "../weeks";
 
 export const PLAN_WEEKS = 26;
 export const GOAL_PACE = "3:54"; // sub-2:45 marathon = 3:54.6/km
 
-export type PlannedRun = { date: string; kind: string; title: string; distanceKm: number | null; completed: boolean };
+export type PlannedRun = { date: string; kind: string; title: string; distanceKm: number | null; completed: boolean; easyPaceLimit?: string | null; segments?: RunnaSegment[] };
 
 export type RunWeek = {
   start: string; label: string;
@@ -27,6 +29,11 @@ export type RunningDash = {
   longest4w: number;
   vo2: { label: string; value: number | null }[];
   nextQuality: PlannedRun | null;
+  nextKey: PlannedRun | null; // next quality session or long run
+  tomorrow: PlannedRun | null;
+  lastRun: ActivitySummary | null; // most recent run in the last 3 days
+  lastPlanned: PlannedRun | null; // what the plan asked for that day
+  weekSoFar: { km: number; plannedKm: number; done: number; due: number };
   notes: Insight[];
 };
 
@@ -77,6 +84,12 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
   }));
   const longest4w = Math.max(0, ...weeks.slice(-4).map((w) => w.longestKm));
   const nextQuality = plan.find((p) => p.date >= today && isQuality(p.kind) && !done(p)) ?? null;
+  const nextKey = plan.find((p) => p.date >= today && (isQuality(p.kind) || p.kind === "long") && !done(p)) ?? null;
+  const tomorrow = plan.find((p) => p.date === addDays(today, 1)) ?? null;
+  const lastRun = [...runs].filter((r) => day(r) >= addDays(today, -3) && day(r) <= today).sort((a, b) => (b.start_local ?? "").localeCompare(a.start_local ?? ""))[0] ?? null;
+  const lastPlanned = lastRun ? plan.find((p) => p.date === day(lastRun)) ?? null : null;
+  // Week to date: what was due up to now (today counts once it's done).
+  const dueSoFar = thisWeekPlan.filter((p) => p.date < today || (p.date === today && done(p)));
 
   const dash: RunningDash = {
     today, planWeek: planWeek(today),
@@ -87,14 +100,55 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
       done: thisWeekPlan.filter(done).length, planned: thisWeekPlan.length, missed,
     },
     adherence: { done: due.filter(done).length, due: due.length },
-    longest4w, vo2: vo2ByWeek, nextQuality, notes: [],
+    longest4w, vo2: vo2ByWeek, nextQuality, nextKey, tomorrow, lastRun, lastPlanned,
+    weekSoFar: { km: cur.km, plannedKm: round1(dueSoFar.reduce((s, p) => s + (p.distanceKm ?? 0), 0)), done: dueSoFar.filter(done).length, due: dueSoFar.length },
+    notes: [],
   };
   dash.notes = runningNotes(dash);
   return dash;
 }
 
+/** Comments on the most recent run, from the same rules as the Today card. */
+function lastSessionNotes(d: RunningDash): Insight[] {
+  if (!d.lastRun) return [];
+  const a = d.lastRun, date = day(a);
+  const when = date === d.today ? "today" : date === addDays(d.today, -1) ? "yesterday" : weekdayShort(date);
+  const notes = workoutNotes(a, d.lastPlanned ? { ...d.lastPlanned, easyPaceLimit: d.lastPlanned.easyPaceLimit ?? null } : null, date).slice(0, 3);
+  return notes.map((n, i) => ({ ...n, code: `run-last-${n.code}`, group: "last" as const, text: i === 0 ? `Last run (${when}): ${n.text}` : n.text }));
+}
+
+/** What's next and how to nail it. */
+function nextNotes(d: RunningDash): Insight[] {
+  const out: Insight[] = [];
+  const k = d.nextKey;
+  if (k) {
+    const when = k.date === d.today ? "today" : k.date === addDays(d.today, 1) ? "tomorrow" : `${weekdayShort(k.date)} ${shortDate(k.date)}`;
+    const work = k.segments?.length ? describe({ segments: k.segments, easyPaceLimit: k.easyPaceLimit ?? null, distanceKm: k.distanceKm }) : "";
+    if (k.kind === "long") {
+      out.push({ code: "run-next-long", level: "info", group: "next", text: `Next key session: ${k.title}, ${when}. Keep it conversational${k.easyPaceLimit ? ` (no faster than ${k.easyPaceLimit}/km)` : ""} unless the plan has pace blocks.${work && /@/.test(work) ? ` The work: ${work}.` : ""}` });
+      out.push({ code: "run-next-long-fuel", level: "info", group: "next", text: `For it: a big-carb day before (see Food), breakfast 2-3 h before, and 60-90 g carbs an hour from about 45 min. Use it to practise your gels for Cascais.` });
+    } else {
+      out.push({ code: "run-next-quality", level: "info", group: "next", text: `Next key session: ${k.title}, ${when}.${work ? ` The work: ${work}.` : ""} Marathon goal pace is ${GOAL_PACE}/km.` });
+      out.push({ code: "run-next-quality-tips", level: "info", group: "next", text: `To nail it: sleep 7 h+ the night before, carbs at dinner, a full warm-up, and hit the paces rather than beat them. Faster than planned costs you the next session.` });
+    }
+  }
+  const t = d.tomorrow;
+  if (t && t.kind === "easy" && (!k || k.date !== t.date)) {
+    out.push({ code: "run-next-easy", level: "info", group: "next", text: `Tomorrow: ${t.title}. Truly easy${t.easyPaceLimit ? `: no faster than ${t.easyPaceLimit}/km` : ""}, HR in zone 2, so the key sessions land fresh.` });
+  }
+  return out;
+}
+
 export function runningNotes(d: RunningDash): Insight[] {
   const out: Insight[] = [];
+  const w = d.weekSoFar;
+  if (w.due > 0) {
+    const ratio = w.plannedKm ? d.thisWeek.km / w.plannedKm : 1;
+    out.push({
+      code: "run-week-so-far", level: ratio >= 0.9 && w.done === w.due ? "good" : "watch",
+      text: `Week ${d.planWeek} so far: ${d.thisWeek.km} of ${w.plannedKm} km planned to date, ${w.done} of ${w.due} runs done. ${d.thisWeek.plannedKm} km planned for the whole week.`,
+    });
+  }
   for (const m of d.thisWeek.missed) {
     out.push({ code: `run-missed-${m.date}`, level: "act", text: `Missed ${weekdayShort(m.date)}'s ${m.title}. Don't squeeze it in on top of the next session: move on, or ask the coach how to rearrange the week.` });
   }
@@ -144,10 +198,7 @@ export function runningNotes(d: RunningDash): Insight[] {
     out.push({ code: "run-long", level: "info", text: `Longest run in the last 4 weeks: ${d.longest4w} km.${london ? ` ${Math.round(london.daysToGo / 7)} weeks to London; the plan builds the long run towards 32-35 km.` : ""}` });
   }
 
-  if (d.nextQuality) {
-    out.push({ code: "run-next-quality", level: "info", text: `Next key session: ${d.nextQuality.title}, ${weekdayShort(d.nextQuality.date)} ${shortDate(d.nextQuality.date)}. Marathon goal pace is ${GOAL_PACE}/km.` });
-  }
-  return byPriority(out);
+  return [...lastSessionNotes(d), ...byPriority(out).map((n) => ({ ...n, group: "plan" as const })), ...nextNotes(d)];
 }
 
 export async function getRunning(today = londonDate()): Promise<RunningDash> {
@@ -157,6 +208,7 @@ export async function getRunning(today = londonDate()): Promise<RunningDash> {
     db().select({
       date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title,
       distanceKm: schema.runnaSessions.distanceKm, completed: schema.runnaSessions.completed,
+      easyPaceLimit: schema.runnaSessions.easyPaceLimit, segments: schema.runnaSessions.segments,
     }).from(schema.runnaSessions)
       .where(and(gte(schema.runnaSessions.date, from), lte(schema.runnaSessions.date, addDays(today, 14))))
       .orderBy(asc(schema.runnaSessions.date)),

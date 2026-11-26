@@ -24,14 +24,15 @@ export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: T
   } else if (a.feel === "fresh") notes.push("Feeling fresh: go for the targets.");
   if (a.time < 60) {
     const cap = a.time === 30 ? 4 : 6;
-    const keep = [...ex].sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
+    const warm = (e: Exercise) => /warm/i.test(e.name);
+    const keep = [...ex].filter((e) => !warm(e)).sort((x, y) => x.priority - y.priority).filter((e, i, all) => {
       if (a.time === 30 && e.priority === 3) return false;
       if (a.time === 30 && e.priority === 2) return all.filter((z, j) => j < i && z.priority === 2).length < 1;
       if (a.time === 45 && e.priority === 3) return all.filter((z, j) => j < i && z.priority === 3).length < 1;
       return true;
     }).slice(0, cap);
-    const dropped = ex.filter((e) => !keep.includes(e)).map((e) => e.name);
-    ex = ex.filter((e) => keep.includes(e));
+    const dropped = ex.filter((e) => !warm(e) && !keep.includes(e)).map((e) => e.name);
+    ex = ex.filter((e) => warm(e) || keep.includes(e));
     if (dropped.length) notes.push(`${a.time} minutes: main lifts first, dropped ${dropped.join(", ")}.`);
   }
   const minutes = Math.round(8 + ex.length * (light ? 4.5 : 6));

@@ -34,11 +34,11 @@ describe("progress", () => {
 describe("planWeek", () => {
   it("two gym days: legs away from the day before the long run", () => {
     const d = week({ 1: "gym", 4: "gym" }, { 5: { title: "Long run 26 km", kind: "long" } });
-    expect(d[1].session).toBe("lower");
-    expect(d[4].session).toBe("upper");
+    expect(d[1].session).toBe("a");
+    expect(d[4].session).toBe("b");
   });
-  it("one gym day is a full-body session; three days get lower, upper and full", () => {
-    expect(week({ 2: "gym" })[2].session).toBe("full");
+  it("one gym day is the all-in-one session; three days get lower, upper and full", () => {
+    expect(week({ 2: "gym" })[2].session).toBe("one");
     expect(week({ 0: "gym", 2: "gym", 4: "gym" }).map((d) => d.session).filter(Boolean).sort()).toEqual(["full", "lower", "upper"]);
   });
   it("home days get home sessions, and a done session counts", () => {
@@ -46,11 +46,11 @@ describe("planWeek", () => {
     expect([d[1].session, d[3].session]).toEqual(["home-legs", "home-upper"]);
     const e = week({ 0: "gym", 3: "gym" }, {}, { [MON]: "Lower" }, addDays(MON, 2));
     expect(e[0].done).toBe("Lower");
-    expect(e[3].session).toBe("upper");
+    expect(e[3].session).toBe("b");
   });
   it("flags legs the day before a quality run as light", () => {
     const d = week({ 1: "gym" }, { 2: { title: "Intervals", kind: "intervals" } });
-    expect(d[1]).toMatchObject({ session: "full", light: true });
+    expect(d[1]).toMatchObject({ session: "one", light: true });
   });
 });
 
@@ -58,10 +58,10 @@ describe("todayWorkout", () => {
   it("builds from the last same session and goes light after a short night", () => {
     const d = week({ 0: "gym", 3: "gym" })[0];
     const w = todayWorkout(d, [{ id: 1, name: "Lower", start_local: "2026-11-18 19:00", description: LOWER, duration_min: 48 }], { sleepH: 5.4, hrvStatus: null, readiness: null, bodyBattery: null })!;
-    expect(w.day.title).toBe("Lower");
+    expect(w.day.title).toBe("Strength A: legs + push");
     expect(w.day.light).toBe(true);
     expect(w.feel).toEqual({ feel: "tired", reason: "Suggested from your watch: 5.4 h sleep." });
-    expect(w.exercises.find((e) => e.name.startsWith("Squat"))!.lightTarget).toMatch(/^2 sets/);
+    expect(w.exercises.find((e) => /squat/i.test(e.name))!.lightTarget).toMatch(/^2 sets/);
   });
 });
 
@@ -80,8 +80,8 @@ describe("planWeek rationale and weeks", () => {
       modes: Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays(next, i), i === 0 || i === 2 ? "gym" : "off"])),
       runs: { [next]: { title: "Over and Unders", kind: "threshold" } },
     });
-    expect([d[0].session, d[2].session]).toEqual(["lower", "upper"]);
-    expect(d[0].why).toMatch(/Legs go on your gym day furthest from a hard run/);
+    expect([d[0].session, d[2].session]).toEqual(["a", "b"]);
+    expect(d[0].why).toMatch(/Strength A goes on your gym day furthest from a hard run/);
     expect(d.every((x) => !/Bonus/.test(x.why ?? ""))).toBe(true);
   });
   it("explains an upper day before the long run and a bonus day", () => {
@@ -97,5 +97,25 @@ describe("suggestFeel", () => {
     expect(suggestFeel({ sleepH: 6.5, hrvStatus: "BALANCED", readiness: 55, bodyBattery: 50 })?.feel).toBe("ok");
     expect(suggestFeel({ sleepH: 6.8, hrvStatus: "LOW", readiness: 30, bodyBattery: null })).toEqual({ feel: "tired", reason: "Suggested from your watch: HRV low, readiness 30." });
     expect(suggestFeel({ sleepH: null, hrvStatus: null, readiness: null, bodyBattery: null })).toBeNull();
+  });
+});
+
+import { defaultSession, parsePlanItem, sessionItems } from "./strength-templates";
+
+describe("strength templates", () => {
+  const t = { lower: defaultSession("lower"), upper: defaultSession("upper"), full: defaultSession("full") };
+  it("parses plan lines with sets, supersets and notes", () => {
+    expect(parsePlanItem("3. Back squat 4x5 @ 80kg (last set RPE 8)")).toMatchObject({ name: "Back squat", note: "last set RPE 8" });
+  });
+  it("full body has its own exercises, not a mix of upper and lower", () => {
+    const names = (k: Parameters<typeof sessionItems>[0]) => sessionItems(k, t).map((i) => i.name).filter((n) => !/warm/i.test(n));
+    const full = names("full");
+    expect(full.some((n) => names("lower").includes(n) || names("upper").includes(n))).toBe(false);
+    expect(full.join()).toMatch(/Hip thrust/);
+  });
+  it("2x and 1x splits cover squat, hinge, push and pull", () => {
+    const all = (k: "a" | "b" | "one") => sessionItems(k, t).map((i) => i.name).join();
+    expect(all("a") + all("b")).toMatch(/squat[\s\S]*press[\s\S]*pulldown[\s\S]*Hip thrust[\s\S]*row/i);
+    expect(all("one")).toMatch(/squat[\s\S]*Hip thrust[\s\S]*Bench/i);
   });
 });
