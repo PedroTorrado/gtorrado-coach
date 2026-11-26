@@ -102,7 +102,10 @@ export function parseRunna(title: string, description: string | null | undefined
   const headerKm = headerParts.find((p) => /^\d+(\.\d+)?km$/.test(p));
   const durationPart = headerParts.find((p) => /\d+[hm]/.test(p) && !/km$/.test(p));
   const [dMin, dMax] = (durationPart ?? "").split("-").map((s) => minutes(s));
-  const titleKm = title.match(/•\s*(\d+(?:\.\d+)?)km/) ?? title.match(/(\d+(?:\.\d+)?)km/);
+  // "Tempo 5km • 12km": the number after "•" (or in brackets) is the whole run. A bare "5km" in the name
+  // can be just the main block (completed events lose the "• 12km"), so the structure wins when it adds up to more.
+  const totalKm = title.match(/•\s*(\d+(?:\.\d+)?)km/) ?? title.match(/\((\d+(?:\.\d+)?)km\)/);
+  const nameKm = title.match(/(\d+(?:\.\d+)?)km/);
 
   const segments: RunnaSegment[] = [];
   const stretchish = /^stretch|strength/i.test(headerParts[0] ?? "");
@@ -135,7 +138,9 @@ export function parseRunna(title: string, description: string | null | undefined
   return {
     kind,
     title: title.replace(/^[^\p{L}\d]+/u, "").replace(/\s*•.*$/, "").trim(),
-    distanceKm: headerKm ? Number(headerKm.replace("km", "")) : titleKm ? Number(titleKm[1]) : segKm > 0 ? Math.round(segKm * 10) / 10 : null,
+    distanceKm: headerKm ? Number(headerKm.replace("km", ""))
+      : totalKm ? Number(totalKm[1])
+      : Math.max(nameKm ? Number(nameKm[1]) : 0, Math.round(segKm * 10) / 10) || null,
     durationMin: dMin ?? null,
     durationMaxMin: dMax ?? dMin ?? null,
     easyPaceLimit: easyLimit?.[1] ?? null,

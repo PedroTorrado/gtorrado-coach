@@ -66,4 +66,9 @@ d("parseRunna", () => {
     });
     expect(p.title).toBe("7km Easy Run");
   });
+
+  it("counts the whole run when a completed event's name only gives the main block", () => {
+    const p = parseRunna("🏃 Tempo 5km", "📊 Summary:\nDistance: 12.25km\nTime: 59:16\nAvg Pace: 4:50 /km\n\n📋 Description:\n4km warm up at a conversational pace (no faster than 4:55/km)\n\n5km at 4:00/km (3:50-4:10/km), 150s walking rest\n\n3km cool down at a conversational pace (or slower!)\n\n♻️ Laps:\n4.00 km @ 5:19 /km\n📲");
+    expect(p.distanceKm).toBe(12);
+  });
 });
