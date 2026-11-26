@@ -1,5 +1,5 @@
 /** Running dashboard: plan progress, weekly km vs plan, long runs, easy-run pace, VO2 max, and rule-based notes. */
-import { predictMarathon, vdotFrom, type Prediction } from "../predict";
+import { predictMarathon, vdotFrom, type Prediction, type Workout } from "../predict";
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
@@ -41,11 +41,16 @@ export type RunningDash = {
 
 const STD = [[5000, "5K"], [10000, "10K"], [21097, "half marathon"], [42195, "marathon"]] as const;
 /** The best recent race in the activities (by VDOT), if any look like one. */
-function bestRace(runs: ActivitySummary[]) {
+export function bestRace(runs: ActivitySummary[]) {
   let best: { name: string; metres: number; seconds: number; date: string; v: number } | null = null;
   for (const r of runs) {
-    if (!/\b(race|parkrun|half|marathon|10k|5k)\b/i.test(r.name ?? "") || /pace|tempo|interval/i.test(r.name ?? "")) continue;
+    // A race is a real all-out effort, not a training run that happens to be called "Half Marathon".
+    // Runna sessions (W15 Sun Long Run - Half Marathon) and easy/long/workout runs never count.
+    const name = r.name ?? "";
+    if (/long run|easy|recovery|base|pace|tempo|interval|progress|practice/i.test(name)) continue;
     const m = (r.distance_km ?? 0) * 1000, std = STD.find(([d]) => Math.abs(m - d) / d < 0.03);
+    const named = /\b(race|parkrun|half|marathon|10k|5k)\b/i.test(name), hard = (r.avg_hr ?? 0) >= 175;
+    if (!named && !hard) continue;
     if (!std || !r.duration_min) continue;
     const s = r.duration_min * 60 * (std[0] / m), v = vdotFrom(std[0], s);
     if (!best || v > best.v) best = { name: r.name ?? std[1], metres: std[0], seconds: s, date: shortDate(day(r)), v };
@@ -67,6 +72,29 @@ const hardShare = (runs: ActivitySummary[]) => {
   }
   return total > 0 ? hard / total : null;
 };
+
+/** Quality sessions in the last 6 weeks with their hard reps, from Runna's laps: the reps' typical pace and whether the
+ *  session was run mostly in zone 5 (near the limit rather than controlled). */
+export function recentWorkouts(today: string, plan: PlannedRun[], runs: ActivitySummary[]): Workout[] {
+  const out: Workout[] = [];
+  for (const p of plan) {
+    if (p.date < addDays(today, -42) || p.date > today || !isQuality(p.kind) || p.kind === "race" || !p.actual?.laps?.length) continue;
+    // The main block: most hard km, and on a tie (over-unders) the faster pace.
+    // Reps under 800 m say little about marathon fitness, so only longer reps and tempos count.
+    const hard = (p.segments ?? []).filter((s) => s.effort === "hard" && s.km && s.km >= 0.8)
+      .sort((a, b) => (b.km! * (b.reps ?? 1)) - (a.km! * (a.reps ?? 1)) || (paceSec(a.pace) ?? 999) - (paceSec(b.pace) ?? 999))[0];
+    if (!hard) continue;
+    const target = paceSec(hard.pace);
+    const laps = p.actual.laps.filter((l) => Math.abs(l.km - hard.km!) / hard.km! <= 0.06 && (target === null || Math.abs((paceSec(l.pace) ?? 0) - target) <= 15)).slice(0, hard.reps ?? 1);
+    const paces = laps.map((l) => paceSec(l.pace)).filter((v): v is number => v !== null).sort((a, b) => a - b);
+    if (!paces.length || (paces.length < 2 && hard.km! < 3)) continue;
+    const a = runs.find((r) => day(r) === p.date && (r.distance_km ?? 0) > 3);
+    const z = (a?.hr_zones ?? {}) as Record<string, number>;
+    const strained = (z.z5_min ?? 0) > ((z.z4_min ?? 0) + (z.z5_min ?? 0)) * 0.55;
+    out.push({ title: p.title, date: p.date, repKm: hard.km!, reps: paces.length, pace: paces[paces.length >> 1], strained });
+  }
+  return out;
+}
 
 /** Pure: everything the page shows, from activities, the Runna plan and daily summaries. Tested without a database. */
 export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }): RunningDash {
@@ -122,6 +150,8 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     notes: [],
   };
   const london = RACES.find((r) => r.name.includes("London"));
+  const cascais = RACES.find((r) => r.name.includes("Cascais"));
+  const recent = due.filter((p) => p.date >= addDays(today, -28));
   const vo2Now = [...days].reverse().map((d) => d.training?.vo2max_running as number | undefined).find((v) => typeof v === "number") ?? null;
   const full = weeks.slice(-5, -1);
   dash.prediction = london ? predictMarathon({
@@ -130,6 +160,14 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     weeklyKm: full.reduce((s, w) => s + w.km, 0) / Math.max(1, full.length),
     adherence: due.length ? due.filter(done).length / due.length : 1,
     weeksLeft: daysBetween(today, london.date) / 7, peakLongKm: future.peakLongKm, peakWeekKm: future.peakWeekKm ?? null,
+    vo2Peak: Math.max(0, ...days.filter((d) => d.date >= addDays(today, -56)).map((d) => Number(d.training?.vo2max_running) || 0)) || null,
+    workouts: recentWorkouts(today, plan, runs),
+    recentAdherence: recent.length >= 4 ? recent.filter(done).length / recent.length : null,
+    sleepH: avg(days.filter((d) => d.date >= addDays(today, -14)).map((d) => Number(d.sleep?.total_h) || undefined)),
+    checkpoint: cascais && cascais.date < london.date ? {
+      name: cascais.name, date: cascais.date, weeksToRace: daysBetween(cascais.date, london.date) / 7,
+      resultSeconds: (() => { const r = runs.find((a) => day(a) === cascais.date && (a.distance_km ?? 0) > 20.5 && (a.distance_km ?? 0) < 21.8); return r?.duration_min ? r.duration_min * 60 * 21.0975 / r.distance_km! : null; })(),
+    } : null,
   }) : null;
   dash.notes = runningNotes(dash);
   return dash;

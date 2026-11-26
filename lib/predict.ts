@@ -45,28 +45,77 @@ export type PredictInput = {
   weeksLeft: number;     // to race day
   peakLongKm: number | null; // longest run still in the plan
   peakWeekKm?: number | null; // biggest planned week still to come
+  // Extra evidence for the after-the-plan estimate (all optional):
+  vo2Peak?: number | null;        // best Garmin VO2 max in the last 8 weeks (commutes with a backpack pull the latest one down)
+  workouts?: Workout[];           // quality sessions in the last 6 weeks: the hard reps and how they were run
+  recentAdherence?: number | null; // share of plan runs done in the last 4 weeks, 0-1
+  sleepH?: number | null;         // average sleep, last 2 weeks
+  checkpoint?: { name: string; date: string; weeksToRace: number; resultSeconds?: number | null } | null; // Cascais
 };
-export type Prediction = { now: [number, number]; end: [number, number]; nowMid: number; endMid: number; vdot: number; basis: string[]; goal: number; needVdot: number; vo2max: number | null };
+export type Workout = { title: string; date: string; repKm: number; reps: number; pace: number; strained: boolean };
+export type Evidence = { label: string; vdot: number };
+export type Prediction = {
+  now: [number, number]; end: [number, number]; nowMid: number; endMid: number; vdot: number; basis: string[]; goal: number; needVdot: number; vo2max: number | null;
+  evidence: Evidence[]; fitnessToday: number; gain: number; gainWhy: string; endBasis: string[];
+  checkpoint: { name: string; date: string; target: number; result: number | null } | null;
+};
 
-export function predictMarathon(x: PredictInput): Prediction | null {
-  const fromRace = x.race ? vdotFrom(x.race.metres, x.race.seconds) : null;
+/** Rep pace as race evidence: reps are run at roughly the race pace of a distance about 6x the rep (1.6 km reps ~ 10K pace),
+ *  between 3 km and the half. A session run mostly in zone 5 was near the limit, so it counts for a point less. */
+export function workoutVdot(w: Workout): number {
+  const km = Math.min(21.0975, Math.max(3, w.repKm * 6));
+  return vdotFrom(km * 1000, w.pace * km) - (w.strained ? 1 : 0);
+}
+const fmtTime = (s: number) => s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const paceStr = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const median = (a: number[]) => { const b = [...a].sort((x, y) => x - y); const m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+
+export function predictMarathon(input: PredictInput): Prediction | null {
+  let x = input;
+  let fromRace = x.race ? vdotFrom(x.race.metres, x.race.seconds) : null;
   if (x.vo2max === null && fromRace === null) return null;
   // One central fitness figure. Garmin's VO2 max reads about a point above race VDOT for most runners;
   // a recent race, when there is one, is the better evidence and gets most of the weight.
   const fromVo2 = x.vo2max !== null ? x.vo2max - 1 : null;
+  // A "race" far below Garmin's fitness figure wasn't run all out (or was a training run): ignore it.
+  if (fromRace !== null && fromVo2 !== null && fromRace < fromVo2 - 3) { fromRace = null; x = { ...x, race: null }; }
   const vdot = fromRace !== null && fromVo2 !== null ? 0.7 * fromRace + 0.3 * fromVo2 : (fromRace ?? fromVo2!);
   const e = enduranceCost(x.longestKm, x.weeklyKm) + 0.01;
   const nowMid = raceTime(vdot) * (1 + e);
   const now: [number, number] = [nowMid - 180, nowMid + 180];
 
-  // After the plan: fitness gains with time and consistency, and the long runs remove most of the endurance cost.
-  const adh = Math.min(1, Math.max(0.5, x.adherence));
+  // After the plan, from all the evidence: Garmin (its best recent reading), the quality sessions and any race,
+  // then the gain the plan should bring, scaled by consistency, the plan's volume and sleep.
+  const evidence: Evidence[] = [];
+  const vPeak = Math.max(x.vo2max ?? 0, x.vo2Peak ?? 0) || null;
+  if (vPeak) evidence.push({ label: `Garmin VO2 max ${vPeak.toFixed(0)}${x.vo2Peak && x.vo2max !== null && x.vo2Peak > x.vo2max + 0.4 ? ` (best in 8 weeks; ${x.vo2max.toFixed(1)} today, commutes pull it down)` : ""}`, vdot: vPeak - 1 });
+  const ws = (x.workouts ?? []).map((w) => ({ w, v: workoutVdot(w) }));
+  if (ws.length) {
+    const best = [...ws].sort((a, b) => b.v - a.v)[0].w;
+    const eq = Math.min(21.0975, Math.max(3, best.repKm * 6));
+    evidence.push({ label: `${ws.length} quality session${ws.length > 1 ? "s" : ""} in 6 weeks, e.g. ${best.title}: ${best.reps}x${best.repKm >= 1 ? `${best.repKm} km` : `${Math.round(best.repKm * 1000)} m`} at ${paceStr(best.pace)}/km (about ${eq >= 21 ? "half marathon" : `${Math.round(eq)} km`} race pace${best.strained ? ", but mostly in zone 5" : ""})`, vdot: median(ws.map((z) => z.v)) });
+  }
+  if (x.race && fromRace !== null) evidence.push({ label: `${x.race.name}: ${fmtTime(x.race.seconds)} on ${x.race.date}`, vdot: fromRace });
+  const weights = evidence.map((e) => (e.label.startsWith("Garmin") ? 0.25 : e.label.includes("quality") ? 0.4 : 0.35));
+  const fitnessToday = evidence.reduce((t, e, i) => t + e.vdot * weights[i], 0) / weights.reduce((t, w) => t + w, 0);
+
+  const adh = Math.min(1, Math.max(0.5, x.recentAdherence ?? x.adherence));
   const weeks = Math.min(1, x.weeksLeft / 21);
-  const gain = 1.75 * weeks * adh;
-  // Race-week fitness reflects the plan's peak weeks (allowing for a few missed runs), not today's volume.
+  const vol = x.peakWeekKm ? Math.min(1.15, Math.max(0.6, x.peakWeekKm / 100)) : 0.85;
+  const sleepF = x.sleepH ? Math.min(1, Math.max(0.7, 0.7 + (x.sleepH - 5.5) * 0.2)) : 0.9;
+  const gain = 3 * weeks * adh * vol * sleepF;
+  const gainWhy = [`${Math.round(x.weeksLeft)} weeks to go`, `${Math.round(adh * 100)}% of recent plan runs done`,
+    x.peakWeekKm ? `plan peaking at ${Math.round(x.peakWeekKm)} km a week` : null,
+    x.sleepH ? `${x.sleepH.toFixed(1)} h average sleep${sleepF < 0.95 ? ", which trims the gain" : ""}` : null].filter(Boolean).join(", ");
+  // Race-week endurance reflects the plan's peak weeks and long runs (allowing for a few missed runs), not today's volume.
   const eEnd = enduranceCost(Math.max(x.peakLongKm ?? 32, x.longestKm), Math.max(x.weeklyKm * 1.15, (x.peakWeekKm ?? 0) * 0.85 * Math.max(adh, 0.8))) + 0.01;
-  const endMid = raceTime(vdot + gain) * (1 + eEnd);
+  const endMid = raceTime(fitnessToday + gain) * (1 + eEnd);
   const end: [number, number] = [endMid - 240, endMid + 240];
+  const endBasis = [
+    ...evidence.map((e) => `${e.label}: fitness ${e.vdot.toFixed(1)}`),
+    `Combined fitness today ${fitnessToday.toFixed(1)}, plus ${gain.toFixed(1)} by race day (${gainWhy})`,
+    `Endurance on the day: long runs to ${Math.round(Math.max(x.peakLongKm ?? 32, x.longestKm))} km add about ${Math.round(eEnd * 100)}% over 42 km`,
+  ];
   const top = vdot;
 
   const basis = [
@@ -78,5 +127,10 @@ export function predictMarathon(x: PredictInput): Prediction | null {
   const goal = 3 * 3600; // sub-3:00
   let lo = 40, hi = 80; // VDOT that, with the end-of-plan endurance, gives the goal time
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; (raceTime(m) * (1 + eEnd) > goal ? (lo = m) : (hi = m)); }
-  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max };
+  // Checkpoint: the half time at the checkpoint race that keeps the goal on track, allowing for the gain still to come after it.
+  const cp = x.checkpoint && x.weeksLeft > 0 ? (() => {
+    const after = gain * Math.min(1, x.checkpoint!.weeksToRace / x.weeksLeft);
+    return { name: x.checkpoint!.name, date: x.checkpoint!.date, target: raceTime(hi - after, 21097.5), result: x.checkpoint!.resultSeconds ?? null };
+  })() : null;
+  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max, evidence, fitnessToday, gain, gainWhy, endBasis, checkpoint: cp };
 }

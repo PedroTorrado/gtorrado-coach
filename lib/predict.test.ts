@@ -19,3 +19,29 @@ it("GT's numbers on 26 Nov: now near Garmin's 3:13, sub-3:00 within reach", () =
   expect(p.needVdot).toBeGreaterThan(52); expect(p.needVdot).toBeLessThan(58);
   console.log(p.now.map(hms), p.end.map(hms), p.needVdot.toFixed(1));
 });
+
+it("a training run called 'Half Marathon' is not a race, and a slow 'race' doesn't drag fitness down", async () => {
+  const { bestRace } = await import("./dash/running");
+  const mk = (name: string, km: number, min: number, hr: number) => ({ name, distance_km: km, duration_min: min, avg_hr: hr, start_local: "2026-10-11 09:30:00", type: "running" }) as never;
+  expect(bestRace([mk("Lisbon - W15 Sun Long Run - Half Marathon", 21.31, 108.6, 159)])).toBeNull();
+  expect(bestRace([mk("Wandsworth Running", 5.01, 18.8, 184)])?.metres).toBe(5000);
+  const base = { vo2max: 56.3, longestKm: 22, weeklyKm: 50, adherence: 0.74, weeksLeft: 21, peakLongKm: 38, peakWeekKm: 100 };
+  const slow = predictMarathon({ ...base, race: { name: "x", metres: 21097, seconds: 6450, date: "11 Oct" } })!;
+  const none = predictMarathon({ ...base, race: null })!;
+  expect(slow.nowMid).toBe(none.nowMid);
+  expect(none.nowMid).toBeLessThan(3 * 3600 + 20 * 60); expect(none.endMid).toBeLessThan(3 * 3600 + 5 * 60);
+});
+
+it("after the plan uses the quality sessions, sleep and the Cascais checkpoint", async () => {
+  const { parseRunna } = await import("./runna");
+  const { recentWorkouts } = await import("./dash/running");
+  const r = parseRunna("🏃 Tempo 5km", "📊 Summary:\nDistance: 12.25km\nTime: 59:16\nAvg Pace: 4:50 /km\n\n📋 Description:\n4km warm up at a conversational pace (no faster than 4:55/km)\n\n5km at 4:00/km (3:50-4:10/km), 150s walking rest\n\n3km cool down at a conversational pace (or slower!)\n\n♻️ Laps:\n4.00 km @ 5:19 /km\n5.00 km @ 3:56 /km\n0.24 km @ 10:34 /km\n3.00 km @ 5:15 /km\n📲");
+  const ws = recentWorkouts("2026-11-26", [{ date: "2026-11-23", kind: r.kind, title: r.title, distanceKm: r.distanceKm, completed: true, segments: r.segments, actual: r.actual }],
+    [{ start_local: "2026-11-23 08:22:22", distance_km: 12.25, type: "running", hr_zones: { z4_min: 7.1, z5_min: 18.1 } } as never]);
+  expect(ws).toHaveLength(1); expect(ws[0]).toMatchObject({ repKm: 5, pace: 236, strained: true });
+  const base = { vo2max: 56.3, vo2Peak: 58, race: null, longestKm: 22, weeklyKm: 50, adherence: 0.74, recentAdherence: 0.9, weeksLeft: 21.4, peakLongKm: 38, peakWeekKm: 115, workouts: ws, checkpoint: { name: "Cascais Half", date: "2027-02-07", weeksToRace: 11 } };
+  const tired = predictMarathon({ ...base, sleepH: 5.9 })!, rested = predictMarathon({ ...base, sleepH: 7.5 })!;
+  expect(rested.endMid).toBeLessThan(tired.endMid);
+  expect(tired.checkpoint!.target).toBeGreaterThan(80 * 60); expect(tired.checkpoint!.target).toBeLessThan(90 * 60);
+  expect(tired.endBasis.join(" ")).toMatch(/quality session/);
+});

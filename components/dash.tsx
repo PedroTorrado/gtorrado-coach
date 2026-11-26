@@ -219,6 +219,7 @@ export function secToPace(s: number): string {
 }
 
 const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
 export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction }) {
   const min = Math.min(p.end[0], p.goal) - 600, max = Math.max(p.now[1], p.end[1]) + 300;
@@ -256,18 +257,27 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
       </div>
       <p className="text-sm leading-relaxed">
         {p.endMid <= p.goal
-          ? `Sub-${clock(p.goal)} is on track if training goes to plan.`
+          ? `Sub-${clock(p.goal)} is on track if you keep doing the plan.`
           : p.end[0] <= p.goal
-            ? `Sub-${clock(p.goal)} is within reach but not banked yet: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}. Hitting the long runs and the plan's weeks is what tips it.`
-            : `Sub-${clock(p.goal)} is a stretch: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}, plus the long runs. Consistency is the biggest lever: every completed week moves the range down.`}
+            ? `Sub-${clock(p.goal)} is within reach but not banked yet. Completing the big weeks, and sleeping enough to absorb them, is what tips it.`
+            : `Sub-${clock(p.goal)} is a stretch on current form. Consistency is the biggest lever: every completed week moves the range down.`}
       </p>
+      {p.checkpoint && (
+        <div className="rounded-2xl bg-[var(--fill)] p-3 text-sm leading-relaxed">
+          <div className="muted text-xs">Checkpoint · {p.checkpoint.name}, {new Date(`${p.checkpoint.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</div>
+          {p.checkpoint.result
+            ? <div className="mt-0.5">You ran <b className="tabular-nums">{hmsClock(p.checkpoint.result)}</b> against a target of {hmsClock(p.checkpoint.target)}: {p.checkpoint.result <= p.checkpoint.target ? `on track for sub-${clock(p.goal)}. Start London at goal pace.` : `behind it. Start London a little slower and decide on the day.`}</div>
+            : <div className="mt-0.5"><b className="tabular-nums">{hmsClock(p.checkpoint.target)}</b> or faster means sub-{clock(p.goal)} is on track. That's the race that decides your London pace.</div>}
+        </div>
+      )}
       <details className="group">
         <summary className="muted cursor-pointer list-none text-xs">How this is worked out <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
-        <ul className="muted mt-2 space-y-1 text-xs leading-relaxed">
-          <li>Based on: {p.basis.join("; ")}.</li>
-          <li>Fitness turns into race times with Jack Daniels' running formulas. Short long runs and lower weekly volume add time over 42 km, which is why the "now" range is slower.</li>
-          <li>After the plan assumes fitness keeps improving at your current consistency and the long runs reach their planned length. Garmin's own predictor is a useful cross-check.</li>
-        </ul>
+        <div className="muted mt-2 space-y-2 text-xs leading-relaxed">
+          <div><b>Now</b>: {p.basis.slice(0, 3).join("; ")}. Short long runs and lower weekly volume add time over 42 km.</div>
+          <div><b>After the plan</b>:</div>
+          <ul className="list-disc space-y-1 pl-4">{p.endBasis.map((b) => <li key={b}>{b}.</li>)}</ul>
+          <div>Fitness is in Jack Daniels' VDOT units and turns into race times with his formulas. Reps count as race pace for a distance about 6 times the rep.</div>
+        </div>
       </details>
     </section>
   );
