@@ -6,7 +6,7 @@ import { isQuality, repReview } from "./runna";
 
 export type CoachReview = { headline: string; went: string[]; work: string[]; next: string[] };
 
-const GOAL = 255; // 4:15/km (sub-3:00 marathon pace) in seconds
+const GOAL = 241; // 4:01/km (sub-2:50 marathon pace) in seconds
 const sec = (p?: string | null) => { const m = p?.match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);

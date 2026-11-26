@@ -11,7 +11,7 @@ import type { RunnaSegment } from "@/db/schema";
 import { avg, inWeek, lastWeeks, paceSec, round1, shortDate, weekdayShort } from "../weeks";
 
 export const PLAN_WEEKS = 26;
-export const GOAL_PACE = "4:15"; // sub-3:00 marathon = 4:15.9/km
+export const GOAL_PACE = "4:01"; // sub-2:50 marathon = 4:01.7/km
 
 export type PlannedRun = { date: string; kind: string; title: string; distanceKm: number | null; completed: boolean; easyPaceLimit?: string | null; segments?: RunnaSegment[]; actual?: { laps?: { km: number; pace: string }[] } | null };
 

@@ -17,7 +17,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       <img src="/icons/claudio-192.png" alt="" width={72} height={72} className="rounded-2xl" />
       <div>
         <h1 className="large-title">Claudio PT</h1>
-        <p className="muted mt-1">London 2027, sub-3:00</p>
+        <p className="muted mt-1">London 2027, sub-2:50</p>
       </div>
       {error && <p className="text-bad text-sm">{errorText(error)}</p>}
       <a href="/api/auth/login" className="rounded-xl bg-accent px-6 py-3 font-medium text-white">Sign in with Google</a>

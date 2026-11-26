@@ -106,7 +106,7 @@ export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: str
     }
     if (kind === "race") {
       const p = paceSec(a.avg_pace);
-      out.push({ code: code("race"), level: "good", text: `Race done! ${km.toFixed(1)} km at ${a.avg_pace ?? "?"}.${p ? ` Marathon goal pace is 4:15/km; this was ${p <= 255 ? "at or faster than" : `${p - 255} s/km slower than`} that.` : ""} Take 2-3 easy days before the next hard session.` });
+      out.push({ code: code("race"), level: "good", text: `Race done! ${km.toFixed(1)} km at ${a.avg_pace ?? "?"}.${p ? ` Marathon goal pace is 4:01/km; this was ${p <= 241 ? "at or faster than" : `${p - 241} s/km slower than`} that.` : ""} Take 2-3 easy days before the next hard session.` });
     }
   }
   if (te !== null && te >= 4.5) out.push({ code: code("te-high"), level: "watch", text: `Big training effect (${te.toFixed(1)}/5). Make the next 24-48 hours genuinely easy: sleep, carbs and protein.` });
