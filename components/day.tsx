@@ -1,5 +1,6 @@
 /** A day at a glance: finished workouts with the coach's commentary, notable things, and the supplement ticks. */
 import type { DayReview } from "@/lib/review";
+import type { CoachReview } from "@/lib/session-review";
 import type { Reply } from "@/lib/replies";
 import { NoteItem } from "./notes";
 import { SupplementChecklist } from "./supplements";
@@ -22,7 +23,15 @@ export function DayCard({ title, review, replies, emptyText }: { title: string; 
             {w.time && <span className="muted shrink-0 text-xs">{w.time}</span>}
           </div>
           {w.stats && <p className="muted text-xs tabular-nums">{w.stats}</p>}
-          <ul className="space-y-2">{w.notes.map((n) => <NoteItem key={n.code} note={n} date={review.date} replies={rep(n.code)} />)}</ul>
+          {w.review ? (
+            <>
+              <CoachReviewBlock r={w.review} />
+              <details className="group">
+                <summary className="muted cursor-pointer list-none text-xs">Quick checks and replies <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
+                <ul className="mt-2 space-y-2">{w.notes.map((n) => <NoteItem key={n.code} note={n} date={review.date} replies={rep(n.code)} />)}</ul>
+              </details>
+            </>
+          ) : <ul className="space-y-2">{w.notes.map((n) => <NoteItem key={n.code} note={n} date={review.date} replies={rep(n.code)} />)}</ul>}
         </div>
       ))}
 
@@ -39,5 +48,22 @@ export function DayCard({ title, review, replies, emptyText }: { title: string; 
         <SupplementChecklist date={review.date} taken={review.supplements} />
       </div>
     </section>
+  );
+}
+
+function CoachReviewBlock({ r }: { r: CoachReview }) {
+  const Part = ({ title, items, dot }: { title: string; items: string[]; dot: string }) => items.length ? (
+    <div className="space-y-1">
+      <div className="eyebrow !text-[11px]">{title}</div>
+      <ul className="space-y-1.5 text-sm leading-relaxed">{items.map((t) => <li key={t} className="flex gap-2"><span className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />{t}</li>)}</ul>
+    </div>
+  ) : null;
+  return (
+    <div className="space-y-3">
+      <p className="text-[17px] leading-snug" style={{ fontFamily: "var(--serif)" }}>{r.headline}</p>
+      <Part title="What went well" items={r.went} dot="bg-good" />
+      <Part title="To work on" items={r.work} dot="bg-warn" />
+      <Part title="What's next" items={r.next} dot="bg-accent" />
+    </div>
   );
 }

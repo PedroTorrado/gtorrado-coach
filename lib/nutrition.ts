@@ -27,3 +27,6 @@ export function targets(type: DayType, weightKg: number) {
     proteinHits: 4,
   };
 }
+
+/** "525" when both ends match, else "450-525". */
+export const range = ([a, b]: readonly number[]) => (a === b ? `${a}` : `${a}-${b}`);

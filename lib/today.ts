@@ -1,3 +1,4 @@
+import { range } from "@/lib/nutrition";
 /** Everything the Today tab, the morning briefing and the coach's daily context need. */
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -104,7 +105,7 @@ export function todayAsText(t: TodayData): string {
     t.runs.length ? `Runna today: ${t.runs.map((x) => `${x.title} [${x.kind}] ${x.summary}${x.completed ? " (done)" : ""}`).join("; ")}.` : "No Runna run today.",
     t.strength.length ? `Strength plan today: ${t.strength.map((s) => s.title).join("; ")}.` : "No gym session planned today.",
     t.otherEvents.length ? `Calendar: ${t.otherEvents.map((e) => `${e.title}${e.start ? ` at ${new Date(e.start).toLocaleTimeString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit" })}` : ""}`).join("; ")}.` : "",
-    `Nutrition day type: ${t.nutrition.label}, carbs ${t.nutrition.carbsG.join("-")} g, protein ${t.nutrition.proteinG.join("-")} g in ${t.nutrition.proteinHits} hits.`,
+    `Nutrition day type: ${t.nutrition.label}, carbs ${range(t.nutrition.carbsG)} g, protein ${t.nutrition.proteinG.join("-")} g in ${t.nutrition.proteinHits} hits.`,
     t.flags.length ? `Flags: ${t.flags.map((f) => f.text).join(" ")}` : "No flags.",
     t.todaysActivities.length ? `Recorded today: ${t.todaysActivities.map((a) => `${a.name} ${a.distance_km ? `${a.distance_km} km ` : ""}${a.avg_pace ? `@ ${a.avg_pace} ` : ""}${a.avg_hr ? `HR ${a.avg_hr}` : ""}`).join("; ")}.` : "",
   ];

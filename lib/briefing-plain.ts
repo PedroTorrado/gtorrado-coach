@@ -1,3 +1,4 @@
+import { range } from "@/lib/nutrition";
 /** The morning briefing without Claude: built from the same numbers by fixed rules. Used when no ANTHROPIC_API_KEY is set. */
 import type { TodayData } from "./today";
 
@@ -29,6 +30,6 @@ export function plainBriefing(t: TodayData): string {
   ];
   lines.push(sessions.length ? `Today: ${sessions.join(". ")}.` : "Rest day: no run or gym planned.");
   const act = t.flags.find((f) => f.level !== "info");
-  lines.push(act ? act.text : `${t.nutrition.label}: carbs ${t.nutrition.carbsG.join("-")} g, protein ${t.nutrition.proteinG.join("-")} g.`);
+  lines.push(act ? act.text : `${t.nutrition.label}: carbs ${range(t.nutrition.carbsG)} g, protein ${t.nutrition.proteinG.join("-")} g.`);
   return lines.join("\n");
 }

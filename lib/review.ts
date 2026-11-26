@@ -9,6 +9,7 @@ import { addDays, londonDate } from "./dates";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
 import { byPriority, type Insight } from "./insights";
 import { isQuality, repReview } from "./runna";
+import { coachReview, type CoachReview } from "./session-review";
 import type { RunnaSegment } from "@/db/schema";
 import { SUPPLEMENTS, takenOn } from "./supplements";
 import { KEY_LIFTS, topSet } from "./dash/strength";
@@ -20,6 +21,7 @@ export type WorkoutReview = {
   id: number; title: string; type: string; time: string | null;
   stats: string; // "12.3 km · 4:50/km · HR 158"
   notes: Insight[];
+  review?: CoachReview | null;
 };
 
 export type DayReview = {
@@ -41,6 +43,13 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const isRun = (a: ActivitySummary) => /running/.test(a.type ?? "");
 const isGym = (a: ActivitySummary) => (a.type ?? "").includes("strength");
 
+/** The run type: the plan's, backed up by the Garmin name ("W5 Thu Intervals - Broken Miles") when the plan's is vague. */
+export function runKind(a: ActivitySummary, plan: Planned | null): string {
+  const n = a.name ?? "";
+  const byName = /race|parkrun|half|marathon/i.test(n) ? "race" : /long/i.test(n) ? "long" : /interval|repeat|fartlek|broken|hill/i.test(n) ? "intervals" : /tempo|threshold|over.?under|progression/i.test(n) ? "tempo" : /easy|recovery/i.test(n) ? "easy" : null;
+  return plan && plan.kind !== "other" ? plan.kind : byName ?? (plan ? "other" : "easy");
+}
+
 /** Pure: the coach's comments on one activity, given what the plan asked for that day (if anything). */
 export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: string): Insight[] {
   const out: Insight[] = [];
@@ -59,10 +68,7 @@ export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: str
   const z = zones(a);
   const km = a.distance_km ?? 0;
   const te = num(a.aerobic_te);
-  // Runna names the Garmin activity "W5 Thu Intervals - Broken Miles", so the name backs up a vague plan kind.
-  const n = a.name ?? "";
-  const byName = /race|parkrun|half|marathon/i.test(n) ? "race" : /long/i.test(n) ? "long" : /interval|repeat|fartlek|broken|hill/i.test(n) ? "intervals" : /tempo|threshold|over.?under|progression/i.test(n) ? "tempo" : /easy|recovery/i.test(n) ? "easy" : null;
-  const kind = plan && plan.kind !== "other" ? plan.kind : byName ?? (plan ? "other" : "easy");
+  const kind = runKind(a, plan);
 
   if (!plan) {
     out.push({ code: code("unplanned"), level: "info", text: `Extra run, not in the Runna plan (${km.toFixed(1)} km). Fine if it was easy; extras shouldn't eat into the key sessions.` });
@@ -129,7 +135,7 @@ export function dayNotes(date: string, day: DaySummary | null, prior: DaySummary
   return byPriority(out);
 }
 
-export function buildDayReview(date: string, acts: ActivitySummary[], plan: Planned[], days: DaySummary[], supplementsTaken: string[], today: string): DayReview {
+export function buildDayReview(date: string, acts: ActivitySummary[], plan: Planned[], days: DaySummary[], supplementsTaken: string[], today: string, upcoming: Planned[] = []): DayReview {
   const dayActs = acts.filter((a) => (a.start_local ?? "").startsWith(date)).sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? ""));
   const dayPlan = plan.filter((p) => p.date === date);
   const usedPlans = new Set<Planned>();
@@ -139,7 +145,8 @@ export function buildDayReview(date: string, acts: ActivitySummary[], plan: Plan
     const stats = isRun(a)
       ? [a.distance_km ? `${a.distance_km.toFixed(1)} km` : null, a.avg_pace, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ")
       : [a.duration_min ? `${Math.round(a.duration_min)} min` : null, a.sets ? `${a.sets} sets` : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
-    return { id: a.id, title: p?.title ?? a.name ?? a.type ?? "Workout", type: a.type ?? "", time: a.start_local?.slice(11, 16) ?? null, stats, notes: byPriority(workoutNotes(a, p, date)) };
+    return { id: a.id, title: p?.title ?? a.name ?? a.type ?? "Workout", type: a.type ?? "", time: a.start_local?.slice(11, 16) ?? null, stats, notes: byPriority(workoutNotes(a, p, date)),
+      review: isRun(a) ? coachReview(a, p, runKind(a, p), days.find((d) => d.date === date) ?? null, upcoming.filter((u) => u.date > date)) : null };
   });
   const missed = date < today ? dayPlan.filter((p) => !usedPlans.has(p)) : [];
   const day = days.find((d) => d.date === date) ?? null;
@@ -152,14 +159,15 @@ export async function getDayReviews(today = londonDate()): Promise<{ today: DayR
   const [acts, plan, days, taken] = await Promise.all([
     activities(y, today, undefined, 50).catch(() => [] as ActivitySummary[]),
     db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title, distanceKm: schema.runnaSessions.distanceKm, easyPaceLimit: schema.runnaSessions.easyPaceLimit, segments: schema.runnaSessions.segments, actual: schema.runnaSessions.actual })
-      .from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, y), lte(schema.runnaSessions.date, today))).orderBy(asc(schema.runnaSessions.date)),
+      .from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, y), lte(schema.runnaSessions.date, addDays(today, 10)))).orderBy(asc(schema.runnaSessions.date)),
     daySummaries(addDays(today, -30), today).catch(() => [] as DaySummary[]),
     takenOn([y, today]),
   ]);
-  const runPlan = plan.filter((p) => !["stretch", "strength"].includes(p.kind));
+  const all = plan.filter((p) => !["stretch", "strength"].includes(p.kind));
+  const runPlan = all.filter((p) => p.date <= today), upcoming = all.filter((p) => p.date > y);
   return {
-    today: buildDayReview(today, acts, runPlan, days, taken[today] ?? [], today),
-    yesterday: buildDayReview(y, acts, runPlan, days, taken[y] ?? [], today),
+    today: buildDayReview(today, acts, runPlan, days, taken[today] ?? [], today, upcoming),
+    yesterday: buildDayReview(y, acts, runPlan, days, taken[y] ?? [], today, upcoming),
   };
 }
 

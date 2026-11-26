@@ -1,3 +1,4 @@
+import { range } from "@/lib/nutrition";
 /** Food dashboard: the week ahead's carb targets from the run plan, protein, weight trend and fuelling notes. */
 import { and, asc, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -42,13 +43,13 @@ export function foodNotes(d: FoodDash, runs: Run[]): Insight[] {
   const out: Insight[] = [];
   const t = d.week[0];
   if (t.type === "pre-long") {
-    out.push({ code: "food-preload", level: "act", text: `Long run tomorrow: aim for ${t.carbs[0]}-${t.carbs[1]} g of carbs today, with a carb-heavy dinner (rice, pasta, potatoes, bread) and less fibre and fat in the evening.` });
+    out.push({ code: "food-preload", level: "act", text: `Long run tomorrow: aim for ${range(t.carbs)} g of carbs today, with a carb-heavy dinner (rice, pasta, potatoes, bread) and less fibre and fat in the evening.` });
   } else if (t.type === "long") {
     out.push({ code: "food-long-day", level: "act", text: `Long-run day: breakfast with 1-2 g carbs per kg about 2-3 h before, then refuel within an hour after with carbs and 30-40 g protein.` });
   } else if (t.type === "quality") {
     out.push({ code: "food-quality", level: "info", text: `Quality day: ${t.carbs[0]} g carbs, with a carb snack 60-90 min before the session.` });
   } else {
-    out.push({ code: "food-easy", level: "info", text: `${t.typeLabel}: ${t.carbs[0]}-${t.carbs[1]} g carbs today. Protein 130-150 g in 4 meals of about 35 g.` });
+    out.push({ code: "food-easy", level: "info", text: `${t.typeLabel}: ${range(t.carbs)} g carbs today. Protein 130-150 g in 4 meals of about 35 g.` });
   }
 
   const longRun = runs.find((r) => r.date >= d.today && r.kind === "long" && (r.durationMin ?? 0) >= 90);

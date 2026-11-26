@@ -1,0 +1,102 @@
+// A coach-style review of one run, written from the numbers: what went well, what to work on, what's next.
+// Rule-based for now; the same inputs can be handed to the AI coach once the API key is on.
+import type { ActivitySummary, DaySummary } from "./garmin";
+import type { Planned } from "./review";
+import { isQuality, repReview } from "./runna";
+
+export type CoachReview = { headline: string; went: string[]; work: string[]; next: string[] };
+
+const GOAL = 234; // 3:54/km in seconds
+const sec = (p?: string | null) => { const m = p?.match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const dist = (km: number) => (km >= 1 ? `${km} km` : `${Math.round(km * 1000)} m`);
+const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+
+function lapsFor(plan: Planned | null, km: number, target: string) {
+  // The paces of each hard rep of this length, in order, to talk about fade and evenness.
+  const laps = plan?.actual?.laps ?? [];
+  const seg = plan?.segments?.find((s) => s.effort === "hard" && s.km === km && s.pace === target);
+  const n = seg?.reps ?? 1;
+  return laps.filter((l) => Math.abs(l.km - km) / km <= 0.06).slice(0, n).map((l) => sec(l.pace)!).filter(Boolean);
+}
+
+export function coachReview(a: ActivitySummary, plan: Planned | null, kind: string, day: DaySummary | null, upcoming: Planned[]): CoachReview | null {
+  if (!/running/.test(a.type ?? "")) return null;
+  const went: string[] = [], work: string[] = [], next: string[] = [];
+  const z = (a.hr_zones ?? {}) as Record<string, number>;
+  const zmin = [z.z1_min ?? 0, z.z2_min ?? 0, z.z3_min ?? 0, z.z4_min ?? 0, z.z5_min ?? 0];
+  const ztot = zmin.reduce((s, x) => s + x, 0) || 1;
+  const te = num(a.aerobic_te), ante = num(a.anaerobic_te), load = num(a.training_load), cad = num(a.avg_cadence);
+  const sleep = num(day?.sleep?.total_h), hrv = (day?.hrv?.status as string | undefined)?.toLowerCase(), ready = num(day?.training_readiness?.score);
+  let headline = "";
+
+  if (isQuality(kind) && kind !== "race") {
+    const reps = repReview(plan?.segments ?? [], plan?.actual?.laps);
+    if (reps.length) {
+      const allOn = reps.every((r) => r.onPace === r.done && r.done === r.planned);
+      const main = reps[0];
+      for (const r of reps) {
+        const ps = lapsFor(plan, r.km, r.target);
+        const list = ps.map(fmt).join(", ");
+        const spread = ps.length > 1 ? Math.max(...ps) - Math.min(...ps) : 0;
+        const fade = ps.length > 1 ? ps[ps.length - 1] - ps[0] : 0;
+        const target = sec(r.target)!;
+        if (r.onPace === r.done) went.push(`${dist(r.km)} reps right on ${r.target}: ${list}.${spread <= 4 ? " Very even, which is exactly the skill: knowing the pace without chasing the watch." : ""}${fade < 0 ? " You finished faster than you started, a sign there was more in the tank." : ""}`);
+        else {
+          const counts = [`${r.onPace} on target`, r.fast ? `${r.fast} quicker` : "", r.slow ? `${r.slow} slower` : ""].filter(Boolean).join(", ");
+          const sprint = r.fast && ps.length > 1 && Math.min(...ps) === ps[ps.length - 1];
+          const advice = sprint ? "The last one turned into a sprint finish. Even reps are the skill here: going quicker than target costs recovery without adding fitness."
+            : r.fast >= r.slow ? `Run them at ${r.target} and bank the rest: quicker than target costs recovery without adding fitness.`
+              : fade > 4 ? "They faded as the session went on: start the first one at target, not quicker, so the last one still lands."
+                : "Check the recoveries were full and that you fuelled beforehand.";
+          work.push(`${dist(r.km)} reps went ${list} against ${r.target} (${counts}). ${advice}`);
+        }
+        if (r === main && target < GOAL) went.push(`For context: ${r.target} is ${GOAL - target} s/km quicker than marathon goal pace (3:54). Work like this is what makes 3:54 feel controlled in April.`);
+      }
+      headline = allOn ? `Excellent session: every rep on target. This is exactly how ${plan?.title ?? "it"} should be run.`
+        : reps.every((r) => r.slow === 0) || reps.reduce((t, r) => t + r.slow + r.fast, 0) <= reps.reduce((t, r) => t + r.done, 0) / 4 ? `Good session. The work got done; the one thing to tidy up is pacing the reps evenly.`
+          : `Solid effort, but some reps fell short of target. Worth a look at why before the next one.`;
+    } else {
+      const z45 = zmin[3] + zmin[4];
+      headline = `${plan?.title ?? a.name ?? "Quality session"} done: ${Math.round(z45)} minutes in zones 4-5.`;
+      went.push(`Average HR ${Math.round(a.avg_hr ?? 0)} across ${a.distance_km?.toFixed(1)} km. I can't see the rep splits for this one yet: they appear once Runna writes the laps to your calendar and the app syncs.`);
+    }
+    // Warm-up discipline: the first lap of a structured session is the warm-up.
+    const wu = plan?.actual?.laps?.[0], limit = sec(plan?.easyPaceLimit);
+    if (wu && limit && sec(wu.pace)! >= limit) went.push(`Warm-up at ${wu.pace}/km, nicely held back${plan?.easyPaceLimit ? ` (limit ${plan.easyPaceLimit})` : ""}. Easy warm-ups are why the reps felt good.`);
+    else if (wu && limit && sec(wu.pace)! < limit) work.push(`Warm-up went out at ${wu.pace}/km, quicker than the ${plan!.easyPaceLimit} limit. Keep it truly easy: it's there to prepare you, not to train.`);
+  } else if (kind === "long") {
+    const p = sec(a.avg_pace);
+    headline = `Long run banked: ${a.distance_km?.toFixed(1)} km at ${a.avg_pace ?? "?"}.`;
+    const easyShare = (zmin[0] + zmin[1]) / ztot;
+    if (easyShare >= 0.7) went.push(`${Math.round(easyShare * 100)}% of it in zones 1-2. That's the right effort: time on feet at an aerobic pace is what builds marathon endurance.`);
+    else work.push(`Only ${Math.round(easyShare * 100)}% was in zones 1-2. Unless the plan had marathon-pace blocks, slow the long run down: the benefit comes from duration, not speed.`);
+    if (p && p - GOAL > 0) went.push(`Average ${a.avg_pace}, ${p - GOAL} s/km slower than goal pace, which is right for a long run.`);
+    if ((a.duration_min ?? 0) >= 90) work.push("Over 90 minutes: practise race fuelling every time (60-90 g carbs an hour from about 45 minutes in). Note what you used so it's dialled in for Cascais.");
+  } else {
+    const easyShare = (zmin[0] + zmin[1]) / ztot;
+    const limit = sec(plan?.easyPaceLimit), p = sec(a.avg_pace);
+    if (easyShare >= 0.7) { headline = "A proper easy run. Exactly what was asked."; went.push(`${Math.round(easyShare * 100)}% in zones 1-2${a.avg_hr ? `, average HR ${Math.round(a.avg_hr)}` : ""}. Easy days done easy are what let the hard days be hard.`); }
+    else { headline = "This one drifted harder than an easy run should be."; work.push(`${Math.round((1 - easyShare) * 100)}% of the time was in zone 3 or above${a.avg_hr ? ` (average HR ${Math.round(a.avg_hr)})` : ""}. Slow down until the HR settles in zone 2, even if the pace looks slow: that's where the aerobic engine is built.`); }
+    if (limit && p && p < limit) work.push(`Average ${a.avg_pace} was quicker than the ${plan!.easyPaceLimit} easy limit.`);
+  }
+
+  if (cad && cad < 170 && isQuality(kind)) work.push(`Cadence averaged ${Math.round(cad)} steps a minute, including the walks. On the fast reps, think quick, light steps rather than reaching out with the stride.`);
+  if (sleep !== null || hrv || ready !== null) {
+    const ok = (sleep === null || sleep >= 7) && (!hrv || hrv === "balanced") && (ready === null || ready >= 60);
+    const facts = [sleep !== null ? `${sleep.toFixed(1)} h sleep` : null, hrv ? `HRV ${hrv}` : null, ready !== null ? `readiness ${ready}` : null].filter(Boolean).join(", ");
+    (ok ? went : work).push(ok ? `You came in recovered (${facts}), and it showed.` : `You started the day under-recovered (${facts}). Good that it got done; on days like this it's fine to run the reps at the slow end of the range.`);
+  }
+
+  // What's next: recovery from this one, then the next key session.
+  if ((te ?? 0) >= 4 || (ante ?? 0) >= 3 || (load ?? 0) >= 250) next.push(`Big day${load ? ` (training load ${Math.round(load)})` : ""}${te ? `, aerobic effect ${te.toFixed(1)}` : ""}. Within an hour: about 1 g of carbs per kg and 25-30 g protein, then make the next 24-48 hours genuinely easy.`);
+  const key = upcoming.find((u) => isQuality(u.kind) || u.kind === "long");
+  if (key) next.push(key.kind === "long"
+    ? `Next key session: ${key.title} on ${dayName(key.date)}. Carb up the day before, and treat it as fuelling practice for Cascais.`
+    : `Next key session: ${key.title} on ${dayName(key.date)}. Arrive fresh: keep the runs before it easy and get 7 h+ of sleep.`);
+  const tomorrow = upcoming.find((u) => u.date > (a.start_local ?? "").slice(0, 10));
+  if (tomorrow && tomorrow.kind === "easy" && tomorrow !== key) next.push(`Tomorrow's ${tomorrow.title} is recovery: ${tomorrow.easyPaceLimit ? `no faster than ${tomorrow.easyPaceLimit}/km` : "conversational pace"}.`);
+
+  return { headline, went: went.slice(0, 4), work: work.slice(0, 3), next: next.slice(0, 3) };
+}
