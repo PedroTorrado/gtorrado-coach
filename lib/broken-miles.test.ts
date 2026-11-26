@@ -25,3 +25,22 @@ describe("a completed Runna session with a vague title", () => {
     expect(workoutNotes(a, { date: "2026-11-26", kind: "other", title: "Broken Miles", distanceKm: null, easyPaceLimit: null }, "2026-11-26").some((n) => /easy run/i.test(n.text))).toBe(false);
   });
 });
+
+import { coachReview } from "./session-review";
+describe("coach review", () => {
+  it("reads like a coach: reps, context and what's next", () => {
+    const p = parseRunna("🏃 Broken Miles", DESC);
+    const a = { id: 1, type: "running", name: "W5 Thu Intervals - Broken Miles", start_local: "2026-11-26 09:04:53", distance_km: 13.38, avg_pace: "5:00/km", avg_hr: 159, avg_cadence: 167, aerobic_te: 4.3, anaerobic_te: 3.4, training_load: 327,
+      hr_zones: { z1_min: 0.3, z2_min: 8, z3_min: 20.2, z4_min: 20.6, z5_min: 17.7 } } as ActivitySummary;
+    const plan = { date: "2026-11-26", kind: p.kind, title: p.title, distanceKm: p.distanceKm, easyPaceLimit: p.easyPaceLimit, segments: p.segments, actual: p.actual };
+    const r = coachReview(a, plan, "intervals", { date: "2026-11-26", sleep: { total_h: 7.68 }, hrv: { status: "BALANCED" }, training_readiness: { score: 72 } },
+      [{ date: "2026-11-27", kind: "easy", title: "Easy Run", distanceKm: 12, easyPaceLimit: "5:05" }, { date: "2026-11-28", kind: "long", title: "Long Run 26km", distanceKm: 26, easyPaceLimit: null }])!;
+    expect(r.headline).toMatch(/^Good session/);
+    expect(r.went.join(" ")).toMatch(/1\.2 km reps right on 3:45: 3:45, 3:42, 3:42, 3:43/);
+    expect(r.went.join(" ")).toMatch(/9 s\/km quicker than marathon goal pace/);
+    expect(r.went.join(" ")).toMatch(/Warm-up at 5:31\/km/);
+    expect(r.work.join(" ")).toMatch(/400 m reps went 3:29, 3:35, 3:29, 3:19 against 3:30 \(2 on target, 1 quicker, 1 slower\). The last one turned into a sprint finish/);
+    expect(r.next.join(" ")).toMatch(/Long Run 26km on Saturday/);
+    expect(r.next.join(" ")).toMatch(/Tomorrow's Easy Run is recovery: no faster than 5:05/);
+  });
+});
