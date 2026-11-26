@@ -219,6 +219,7 @@ export function secToPace(s: number): string {
 }
 
 const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+const perKm = (s: number, km = 42.195) => { const p = Math.floor(s / km); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/km`; };
 const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
 export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction }) {
@@ -229,18 +230,18 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
     <section className="card space-y-4">
       <div className="flex items-baseline justify-between">
         <h2>Marathon estimate</h2>
-        <span className="muted text-xs">goal {clock(p.goal)}</span>
+        <span className="muted text-xs">goal {clock(p.goal)} · {perKm(p.goal)}</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-[var(--fill)] p-3">
           <div className="muted text-xs">If you raced it now</div>
           <div className="mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.nowMid)}</div>
-          <div className="muted text-xs tabular-nums">{clock(p.now[0])}-{clock(p.now[1])}</div>
+          <div className="muted text-xs tabular-nums">{perKm(p.nowMid)} · {clock(p.now[0])}-{clock(p.now[1])}</div>
         </div>
         <div className="rounded-2xl bg-[var(--fill)] p-3">
           <div className="muted text-xs">London, after the plan</div>
           <div className="text-accent mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.endMid)}</div>
-          <div className="muted text-xs tabular-nums">{clock(p.end[0])}-{clock(p.end[1])}</div>
+          <div className="muted text-xs tabular-nums">{perKm(p.endMid)} · {clock(p.end[0])}-{clock(p.end[1])}</div>
         </div>
       </div>
       <div className="space-y-1.5">
@@ -266,8 +267,8 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
         <div className="rounded-2xl bg-[var(--fill)] p-3 text-sm leading-relaxed">
           <div className="muted text-xs">Checkpoint · {p.checkpoint.name}, {new Date(`${p.checkpoint.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</div>
           {p.checkpoint.result
-            ? <div className="mt-0.5">You ran <b className="tabular-nums">{hmsClock(p.checkpoint.result)}</b> against a target of {hmsClock(p.checkpoint.target)}: {p.checkpoint.result <= p.checkpoint.target ? `on track for sub-${clock(p.goal)}. Start London at goal pace.` : `behind it. Start London a little slower and decide on the day.`}</div>
-            : <div className="mt-0.5"><b className="tabular-nums">{hmsClock(p.checkpoint.target)}</b> or faster means sub-{clock(p.goal)} is on track. That's the race that decides your London pace.</div>}
+            ? <div className="mt-0.5">You ran <b className="tabular-nums">{hmsClock(p.checkpoint.result)}</b> ({perKm(p.checkpoint.result, 21.0975)}) against a target of {hmsClock(p.checkpoint.target)}: {p.checkpoint.result <= p.checkpoint.target ? `on track for sub-${clock(p.goal)}. Start London at goal pace.` : `behind it. Start London a little slower and decide on the day.`}</div>
+            : <div className="mt-0.5"><b className="tabular-nums">{hmsClock(p.checkpoint.target)}</b> ({perKm(p.checkpoint.target, 21.0975)}) or faster means sub-{clock(p.goal)} is on track. That's the race that decides your London pace.</div>}
         </div>
       )}
       <details className="group">
