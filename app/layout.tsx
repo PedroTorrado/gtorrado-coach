@@ -4,9 +4,9 @@ import { TabBar } from "@/components/tab-bar";
 import { ServiceWorker } from "@/components/service-worker";
 
 export const metadata: Metadata = {
-  title: "Coach",
+  title: "Claudio PT",
   manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "Coach", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Claudio PT", statusBarStyle: "black-translucent" },
   icons: { apple: "/icons/apple-touch-icon.png", icon: "/icons/icon-192.png" },
 };
 
@@ -15,8 +15,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#000000" },
+    { media: "(prefers-color-scheme: light)", color: "#faf9f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#262624" },
   ],
 };
 

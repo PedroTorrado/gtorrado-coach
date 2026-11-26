@@ -16,7 +16,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
     <div className="flex min-h-[80vh] flex-col items-center justify-center gap-6 text-center">
       <img src="/icons/icon-192.png" alt="" width={72} height={72} className="rounded-2xl" />
       <div>
-        <h1 className="large-title">Coach</h1>
+        <h1 className="large-title">Claudio PT</h1>
         <p className="muted mt-1">London 2027, sub-2:45</p>
       </div>
       {error && <p className="text-bad text-sm">{errorText(error)}</p>}

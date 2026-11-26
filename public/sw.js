@@ -3,7 +3,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Coach", body: "", url: "/" };
+  let data = { title: "Claudio PT", body: "", url: "/" };
   try { data = { ...data, ...event.data.json() }; } catch {}
   event.waitUntil(self.registration.showNotification(data.title, {
     body: data.body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: data.url },

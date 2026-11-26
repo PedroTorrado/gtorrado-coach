@@ -46,7 +46,7 @@ export function Hero({ km, plannedKm, races }: { km: number; plannedKm: number; 
 const ACTIONS = [
   { href: "/nutrition", label: "Log meal", color: "#ff9500", icon: "M7 3v8a2 2 0 0 0 2 2v8M11 3v6M3 3v6a4 4 0 0 0 4 4m10 8V3c-2 0-4 3-4 7h4" },
   { href: "/strength", label: "Gym week", color: "#af52de", icon: "M6 7v10M3 9v6m15-8v10m3-8v6M6 12h12" },
-  { href: "/coach?tab=today", label: "Ask coach", color: "#0071e3", icon: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" },
+  { href: "/running", label: "Next run", color: "#d97757", icon: "M13 4a2 2 0 1 0 0-.01M7 21l3-6 3 2v4m-6-9 3-3 4 1 3 3 3 1" },
   { href: "/lifestyle", label: "Recovery", color: "#34c759", icon: "M20 12a8 8 0 1 1-8-8 6 6 0 0 0 8 8Z" },
 ];
 
