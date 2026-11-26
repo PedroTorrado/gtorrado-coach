@@ -4,6 +4,7 @@
  * last Hevy sessions (loads, reps) adjusted for recovery and the run schedule.
  * Rule-based for now, so an AI coach can take it over later.
  */
+import { total } from "./workout-time";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
@@ -255,8 +256,9 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
   const items = sessionItems(kind, t);
   if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
   else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
-  const minutes = { lower: 50, upper: 55, full: 50, a: 55, b: 55, one: 60 }[kind];
-  return { day: { ...d, light }, exercises: items.map((i) => toExercise(i, logged)), why, minutes: Math.round(light ? minutes * 0.75 : minutes), feel, planLight: d.light };
+  const exercises = items.map((i) => toExercise(i, logged));
+  const minutes = Math.max(15, Math.round(total(exercises, light) / 5) * 5);
+  return { day: { ...d, light }, exercises, why, minutes, feel, planLight: d.light };
 }
 
 /** The plan's sessions for the week of `date`: that week's calendar event per type, else the latest before it, else the built-in copy. */

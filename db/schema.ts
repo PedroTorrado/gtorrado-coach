@@ -40,7 +40,7 @@ export const runnaSessions = app.table("runna_sessions", {
   segments: jsonb("segments").$type<RunnaSegment[]>().notNull(),
   completed: boolean("completed").notNull(),
   garminActivityId: bigint("garmin_activity_id", { mode: "number" }),
-  actual: jsonb("actual").$type<{ distanceKm?: number; time?: string; avgPace?: string } | null>(),
+  actual: jsonb("actual").$type<{ distanceKm?: number; time?: string; avgPace?: string; laps?: { km: number; pace: string }[] } | null>(),
   parsedBy: text("parsed_by").notNull(), // rules | llm
 }, (t) => [index("runna_date").on(t.date)]);
 

@@ -12,7 +12,7 @@ import { avg, inWeek, lastWeeks, paceSec, round1, shortDate, weekdayShort } from
 export const PLAN_WEEKS = 26;
 export const GOAL_PACE = "3:54"; // sub-2:45 marathon = 3:54.6/km
 
-export type PlannedRun = { date: string; kind: string; title: string; distanceKm: number | null; completed: boolean; easyPaceLimit?: string | null; segments?: RunnaSegment[] };
+export type PlannedRun = { date: string; kind: string; title: string; distanceKm: number | null; completed: boolean; easyPaceLimit?: string | null; segments?: RunnaSegment[]; actual?: { laps?: { km: number; pace: string }[] } | null };
 
 export type RunWeek = {
   start: string; label: string;
@@ -208,7 +208,7 @@ export async function getRunning(today = londonDate()): Promise<RunningDash> {
     db().select({
       date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title,
       distanceKm: schema.runnaSessions.distanceKm, completed: schema.runnaSessions.completed,
-      easyPaceLimit: schema.runnaSessions.easyPaceLimit, segments: schema.runnaSessions.segments,
+      easyPaceLimit: schema.runnaSessions.easyPaceLimit, segments: schema.runnaSessions.segments, actual: schema.runnaSessions.actual,
     }).from(schema.runnaSessions)
       .where(and(gte(schema.runnaSessions.date, from), lte(schema.runnaSessions.date, addDays(today, 14))))
       .orderBy(asc(schema.runnaSessions.date)),

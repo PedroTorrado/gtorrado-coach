@@ -89,7 +89,7 @@ export function Chat() {
   return (
     <div className="flex min-h-[calc(100dvh-120px)] flex-col">
       <header className="mb-3 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Coach</h1>
+        <h1 className="text-2xl font-semibold">Claudio</h1>
         <button onClick={newChat} className="muted text-sm">New chat</button>
       </header>
 

@@ -17,12 +17,11 @@ export function TabBar() {
   return (
     <>
       {!path.startsWith("/coach") && (
-        <Link href={`/coach?tab=${tab}`} aria-label="Ask the coach"
-          className="fixed right-4 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-white shadow-lg"
-          style={{ bottom: "calc(84px + env(safe-area-inset-bottom))" }}>
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
-          </svg>
+        <Link href={`/coach?tab=${tab}`} aria-label="Ask Claudio" className="ask-bar" style={{ bottom: "calc(70px + env(safe-area-inset-bottom))" }}>
+          Ask Claudio anything…
+          <span className="ask-send" aria-hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5m-6 6 6-6 6 6" /></svg>
+          </span>
         </Link>
       )}
       <nav className="tab-bar fixed inset-x-0 bottom-0 z-10"

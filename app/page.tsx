@@ -12,6 +12,10 @@ import type { RunnaSegment } from "@/db/schema";
 export const dynamic = "force-dynamic";
 
 const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
+const greeting = () => {
+  const h = Number(new Date().toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" }));
+  return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+};
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
 function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "good" | "warn" | "bad" }) {
@@ -75,10 +79,11 @@ export default async function Today() {
   const r = t.readiness;
   return (
     <div className="space-y-3 pb-6">
-      <header className="flex items-end justify-between">
+      <header className="flex items-start justify-between">
         <div>
           <p className="eyebrow">{fmtDate(t.date)} · Week {t.planWeek} of 26</p>
-          <h1 className="large-title">Today</h1>
+          <div className="muted mt-2 flex items-center gap-2 text-[15px] font-semibold"><span className="brand-mark" aria-hidden>✦</span>Claudio PT</div>
+          <h1 className="greeting mt-1">{greeting()}, GT</h1>
         </div>
         <Link href="/settings" aria-label="Settings" className="mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--card)] muted">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -86,6 +91,13 @@ export default async function Today() {
           </svg>
         </Link>
       </header>
+
+      <nav className="chips" aria-label="Quick questions">
+        <Link className="chip" href="/nutrition">What should I eat now?</Link>
+        <Link className="chip" href="/running">How did my last run go?</Link>
+        <Link className="chip" href="/strength">What's my gym session?</Link>
+        <Link className="chip" href="/lifestyle">How's my recovery?</Link>
+      </nav>
 
       {game && (() => { const run = game.rings.find((x) => x.key === "run")!; return <Hero km={run.value} plannedKm={run.max} races={t.races} />; })()}
       <QuickActions />
