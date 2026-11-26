@@ -1,4 +1,4 @@
-/** Game UI: level + XP, weekly rings, streak chips and the badge case. */
+/** Game UI: weekly rings, streak chips and the badge case. */
 import type { Badge, Game, Ring, Streak } from "@/lib/game";
 import { badgeDate } from "@/lib/game";
 
@@ -24,26 +24,11 @@ function RingSvg({ ring, size = 76 }: { ring: Ring; size?: number }) {
   );
 }
 
+/** This week's rings: run km, gym sessions and 7 h+ nights. */
 export function LevelCard({ g }: { g: Game }) {
-  const pct = Math.round((g.levelXp / g.nextLevelXp) * 100);
   return (
     <section className="card game-hero space-y-3">
-      <div className="flex items-center gap-3">
-        <div className="level-badge" aria-label={`Level ${g.level}`}>
-          <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">Lvl</span>
-          <span className="text-2xl font-bold leading-none tabular-nums">{g.level}</span>
-        </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="font-semibold">Marathon build</span>
-            <span className="muted text-xs tabular-nums">{g.levelXp.toLocaleString("en-GB")} / {g.nextLevelXp.toLocaleString("en-GB")} XP</span>
-          </div>
-          <div className="h-2.5 rounded-full bg-[var(--line)]" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="XP to next level">
-            <div className="xp-fill h-2.5 rounded-full" style={{ width: `${pct}%` }} />
-          </div>
-          <p className="muted text-xs">+{g.xpThisWeek.toLocaleString("en-GB")} XP this week · {g.xp.toLocaleString("en-GB")} total</p>
-        </div>
-      </div>
+      <h2>Weekly rings</h2>
       <div className="grid grid-cols-3 gap-1 text-center">
         {g.rings.map((r) => (
           <div key={r.key} className="flex flex-col items-center gap-1">

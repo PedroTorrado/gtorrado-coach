@@ -1,4 +1,4 @@
-import { BarChart, ChartCard, CoachNotes, LineChart, Progress, Stat, Stats } from "@/components/dash";
+import { BarChart, ChartCard, CoachNotes, LineChart, PredictionCard, Progress, Stat, Stats } from "@/components/dash";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
 import { lastSyncLabel } from "@/lib/dash/updated";
@@ -19,6 +19,7 @@ export default async function Running() {
         <p className="muted text-sm">London 2027, sub-2:45 · goal pace {GOAL_PACE}/km</p>
       </header>
       {game && <StreakChip s={game.streaks.find((x) => x.key === "runs")!} />}
+      {d.prediction && <PredictionCard p={d.prediction} />}
 
       <section className="card space-y-3">
         <Progress label="Runna plan" value={Math.min(d.planWeek, PLAN_WEEKS)} max={PLAN_WEEKS} right={`week ${d.planWeek} of ${PLAN_WEEKS}`} sub={`Started ${PLAN_START.slice(8)}/${PLAN_START.slice(5, 7)}`} />
