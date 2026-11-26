@@ -46,24 +46,28 @@ export type PredictInput = {
   peakLongKm: number | null; // longest run still in the plan
   peakWeekKm?: number | null; // biggest planned week still to come
 };
-export type Prediction = { now: [number, number]; end: [number, number]; vdot: number; basis: string[]; goal: number; needVdot: number; vo2max: number | null };
+export type Prediction = { now: [number, number]; end: [number, number]; nowMid: number; endMid: number; vdot: number; basis: string[]; goal: number; needVdot: number; vo2max: number | null };
 
 export function predictMarathon(x: PredictInput): Prediction | null {
   const fromRace = x.race ? vdotFrom(x.race.metres, x.race.seconds) : null;
   if (x.vo2max === null && fromRace === null) return null;
-  // Garmin's VO2 max tends to read a little above a runner's race VDOT, so use it as the top of the range.
-  const top = fromRace !== null && x.vo2max !== null ? Math.max(fromRace, x.vo2max - 0.5) : (fromRace ?? x.vo2max!);
-  const bottom = fromRace !== null ? Math.min(fromRace, top) - 0.5 : top - 2;
-  const e = enduranceCost(x.longestKm, x.weeklyKm);
-  const now: [number, number] = [raceTime(top) * (1 + e), raceTime(bottom) * (1 + e + 0.02)];
+  // One central fitness figure. Garmin's VO2 max reads about a point above race VDOT for most runners;
+  // a recent race, when there is one, is the better evidence and gets most of the weight.
+  const fromVo2 = x.vo2max !== null ? x.vo2max - 1 : null;
+  const vdot = fromRace !== null && fromVo2 !== null ? 0.7 * fromRace + 0.3 * fromVo2 : (fromRace ?? fromVo2!);
+  const e = enduranceCost(x.longestKm, x.weeklyKm) + 0.01;
+  const nowMid = raceTime(vdot) * (1 + e);
+  const now: [number, number] = [nowMid - 180, nowMid + 180];
 
   // After the plan: fitness gains with time and consistency, and the long runs remove most of the endurance cost.
   const adh = Math.min(1, Math.max(0.5, x.adherence));
   const weeks = Math.min(1, x.weeksLeft / 21);
-  const gain: [number, number] = [0.5 * weeks * adh, 3 * weeks * adh];
+  const gain = 1.75 * weeks * adh;
   // Race-week fitness reflects the plan's peak weeks (allowing for a few missed runs), not today's volume.
-  const eEnd = enduranceCost(Math.max(x.peakLongKm ?? 32, x.longestKm), Math.max(x.weeklyKm * 1.15, (x.peakWeekKm ?? 0) * 0.85 * Math.max(adh, 0.8)));
-  const end: [number, number] = [raceTime(top + gain[1]) * (1 + eEnd), raceTime(bottom + gain[0]) * (1 + eEnd + 0.02)];
+  const eEnd = enduranceCost(Math.max(x.peakLongKm ?? 32, x.longestKm), Math.max(x.weeklyKm * 1.15, (x.peakWeekKm ?? 0) * 0.85 * Math.max(adh, 0.8))) + 0.01;
+  const endMid = raceTime(vdot + gain) * (1 + eEnd);
+  const end: [number, number] = [endMid - 240, endMid + 240];
+  const top = vdot;
 
   const basis = [
     x.vo2max !== null ? `Garmin VO2 max ${x.vo2max.toFixed(1)}` : null,
@@ -74,5 +78,5 @@ export function predictMarathon(x: PredictInput): Prediction | null {
   const goal = 2 * 3600 + 45 * 60;
   let lo = 40, hi = 80; // VDOT that, with the end-of-plan endurance, gives the goal time
   for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; (raceTime(m) * (1 + eEnd) > goal ? (lo = m) : (hi = m)); }
-  return { now, end, vdot: top, basis, goal, needVdot: hi + 0.5, vo2max: x.vo2max };
+  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max };
 }

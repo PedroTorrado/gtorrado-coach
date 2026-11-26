@@ -1,3 +1,5 @@
+import { PredictionCard } from "@/components/dash";
+import { getRunning } from "@/lib/dash/running";
 import Link from "next/link";
 import { BadgeCase, LevelCard, Streaks } from "@/components/game";
 import { getGame } from "@/lib/game";
@@ -74,7 +76,7 @@ function Meals({ plan }: { plan: DayPlan | null }) {
 }
 
 export default async function Today() {
-  const [t, game, days, plan] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null), getDayPlan().catch(() => null)]);
+  const [t, game, days, plan, running] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null), getDayPlan().catch(() => null), getRunning().catch(() => null)]);
   const replies = days ? await repliesFor([days.today.date, days.yesterday.date]) : {};
   const r = t.readiness;
   return (
@@ -98,6 +100,8 @@ export default async function Today() {
         <Link className="chip" href="/strength">What's my gym session?</Link>
         <Link className="chip" href="/lifestyle">How's my recovery?</Link>
       </nav>
+
+      {running?.prediction && <PredictionCard p={running.prediction} />}
 
       {game && (() => { const run = game.rings.find((x) => x.key === "run")!; return <Hero km={run.value} plannedKm={run.max} races={t.races} />; })()}
       <QuickActions />

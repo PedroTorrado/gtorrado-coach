@@ -233,11 +233,13 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-[var(--fill)] p-3">
           <div className="muted text-xs">If you raced it now</div>
-          <div className="mt-0.5 text-2xl font-semibold tabular-nums">{clock(p.now[0])}-{clock(p.now[1])}</div>
+          <div className="mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.nowMid)}</div>
+          <div className="muted text-xs tabular-nums">{clock(p.now[0])}-{clock(p.now[1])}</div>
         </div>
         <div className="rounded-2xl bg-[var(--fill)] p-3">
           <div className="muted text-xs">London, after the plan</div>
-          <div className="text-accent mt-0.5 text-2xl font-semibold tabular-nums">{clock(p.end[0])}-{clock(p.end[1])}</div>
+          <div className="text-accent mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.endMid)}</div>
+          <div className="muted text-xs tabular-nums">{clock(p.end[0])}-{clock(p.end[1])}</div>
         </div>
       </div>
       <div className="space-y-1.5">
@@ -254,7 +256,7 @@ export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction })
       </div>
       <p className="text-sm leading-relaxed">
         {p.end[0] <= p.goal
-          ? `Sub-${clock(p.goal)} is in range if training goes to plan.`
+          ? `Sub-${clock(p.goal)} is on track if training goes to plan.`
           : `Sub-${clock(p.goal)} is a stretch: it needs fitness of about VO2 max ${p.needVdot.toFixed(0)}${p.vo2max ? ` (Garmin has you at ${p.vo2max.toFixed(1)})` : ""}, plus the long runs. Consistency is the biggest lever: every completed week moves the range down.`}
       </p>
       <details className="group">
