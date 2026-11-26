@@ -14,7 +14,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { error } = await searchParams;
   return (
     <div className="flex min-h-[80vh] flex-col items-center justify-center gap-6 text-center">
-      <img src="/icons/icon-192.png" alt="" width={72} height={72} className="rounded-2xl" />
+      <img src="/icons/claudio-192.png" alt="" width={72} height={72} className="rounded-2xl" />
       <div>
         <h1 className="large-title">Claudio PT</h1>
         <p className="muted mt-1">London 2027, sub-2:45</p>
