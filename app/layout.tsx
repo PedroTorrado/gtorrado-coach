@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Claudio PT",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "Claudio PT", statusBarStyle: "black-translucent" },
-  icons: { apple: "/icons/apple-touch-icon.png", icon: "/icons/icon-192.png" },
+  icons: { apple: "/icons/claudio-180.png", icon: "/icons/claudio-192.png" },
 };
 
 export const viewport: Viewport = {

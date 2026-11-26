@@ -6,7 +6,7 @@ self.addEventListener("push", (event) => {
   let data = { title: "Claudio PT", body: "", url: "/" };
   try { data = { ...data, ...event.data.json() }; } catch {}
   event.waitUntil(self.registration.showNotification(data.title, {
-    body: data.body, icon: "/icons/icon-192.png", badge: "/icons/icon-192.png", data: { url: data.url },
+    body: data.body, icon: "/icons/claudio-192.png", badge: "/icons/claudio-192.png", data: { url: data.url },
   }));
 });
 
