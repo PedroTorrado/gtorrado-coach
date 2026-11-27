@@ -1,5 +1,5 @@
 import { CoachNotes, PredictionCard, Progress, Stat, Stats } from "@/components/dash";
-import { CascaisCard, FitnessCard, LeversCard, PacesCard } from "@/components/running-deep";
+import { CascaisCard, FitnessCard, LastRunCard, LeversCard, NextSessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
 import { lastSyncLabel } from "@/lib/dash/updated";
@@ -47,6 +47,12 @@ export default async function Running() {
         </div>
       </section>
 
+      <WeekRunsCard d={d} />
+      {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} />}
+      <NextSessionCard d={d} />
+      <CoachNotes date={d.today} items={d.notes.filter((n) => n.group !== "last" && n.group !== "next")} tab="running" updated={updated} />
+
+      <h2 className="px-1 pt-3 text-[22px]">Race forecast</h2>
       {d.prediction && (
         <>
           <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
@@ -56,11 +62,7 @@ export default async function Running() {
         </>
       )}
 
-      <CoachNotes date={d.today} items={d.notes} tab="running" updated={updated} />
-
       <Stats>
-        <Stat label="This week" value={`${d.thisWeek.km} km`} sub={`of ${d.thisWeek.plannedKm} km planned · ${d.thisWeek.done}/${d.thisWeek.planned} runs`}
-          tone={d.thisWeek.missed.length ? "warn" : undefined} />
         <Stat label="Plan runs done" value={adherence !== null ? `${adherence}%` : "–"} sub={`${d.adherence.done} of ${d.adherence.due} so far`}
           tone={adherence === null ? undefined : adherence >= 90 ? "good" : "warn"} />
         <Stat label="Longest run" value={`${d.longest4w} km`} sub="last 4 weeks" />
@@ -68,9 +70,6 @@ export default async function Running() {
           sub={vo2.length > 1 ? `${vo2[vo2.length - 1] - vo2[0] >= 0 ? "+" : ""}${(vo2[vo2.length - 1] - vo2[0]).toFixed(1)} in 12 weeks` : "Garmin estimate"} />
       </Stats>
 
-      {d.thisWeek.missed.length > 0 && (
-        <p className="muted text-xs">Missed this week: {d.thisWeek.missed.map((m) => `${weekdayShort(m.date)} ${m.title}`).join(", ")}</p>
-      )}
     </div>
   );
 }

@@ -1,5 +1,8 @@
 /** Running deep dive: what the London forecast is built on, what moves it, the Cascais half, and training paces. */
 import type { Prediction } from "@/lib/predict";
+import type { RunningDash } from "@/lib/dash/running";
+import { addDays } from "@/lib/dates";
+import { CoachReviewBlock } from "./day";
 import { clock, hmsClock, perKm } from "./dash";
 
 const pace = (s: number) => { const p = Math.round(s); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}`; };
@@ -136,6 +139,86 @@ export function PacesCard({ p }: { p: Prediction }) {
           <span className="text-accent font-medium tabular-nums">{perKm(p.goal)}</span>
         </li>
       </ul>
+    </section>
+  );
+}
+
+const addDay = (d: string) => addDays(d, 1);
+const dayShort = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+
+export function WeekRunsCard({ d }: { d: RunningDash }) {
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-baseline justify-between">
+        <h2>Week {d.planWeek}</h2>
+        <span className="muted text-xs tabular-nums">{d.thisWeek.km} of {d.thisWeek.plannedKm} km · {d.thisWeek.done}/{d.thisWeek.planned} runs</span>
+      </div>
+      <ul className="space-y-1.5">
+        {d.week.map((r) => {
+          const today = r.date === d.today;
+          const state = r.done ? "done" : r.past ? "missed" : today ? "today" : "next";
+          return (
+            <li key={r.date + r.title} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${today ? "bg-[var(--fill)]" : ""}`}>
+              <span className="muted w-8 shrink-0 text-xs">{dayShort(r.date)}</span>
+              <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${state === "done" ? "border-good bg-good text-white" : state === "missed" ? "border-warn text-warn" : "border-[var(--muted)]"}`} aria-hidden>
+                {state === "done" ? "✓" : state === "missed" ? "!" : ""}
+              </span>
+              <span className={`min-w-0 flex-1 truncate ${state === "done" ? "muted" : ""}`}>{r.title}</span>
+              <span className="muted shrink-0 text-xs tabular-nums">{r.doneKm ?? r.plannedKm ?? ""}{r.doneKm ?? r.plannedKm ? " km" : ""}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+export function LastRunCard({ s, today }: { s: NonNullable<RunningDash["lastSession"]>; today: string }) {
+  const when = s.date === today ? "Today" : dayShort(s.date);
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2>Last session</h2>
+        <span className="muted shrink-0 text-xs">{when}</span>
+      </div>
+      <div>
+        <div className="font-semibold">{s.title}</div>
+        {s.stats && <p className="muted text-xs tabular-nums">{s.stats}</p>}
+      </div>
+      {s.review ? <CoachReviewBlock r={s.review} /> : <p className="muted text-sm">No review for this one yet.</p>}
+    </section>
+  );
+}
+
+export function NextSessionCard({ d }: { d: RunningDash }) {
+  const k = d.nextKey;
+  if (!k) return null;
+  const when = k.date === d.today ? "Today" : k.date === addDay(d.today) ? "Tomorrow" : `${dayShort(k.date)} ${shortDay(k.date)}`;
+  const tips = d.notes.filter((n) => n.group === "next" && n.code !== "run-next-long" && n.code !== "run-next-quality");
+  const segs = (k.segments ?? []).filter((s) => s.km !== undefined || s.minutes !== undefined);
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2>Next key session</h2>
+        <span className="muted shrink-0 text-xs">{when}</span>
+      </div>
+      <div className="font-semibold">{k.title}</div>
+      {segs.length > 0 && (
+        <ul className="space-y-1 rounded-xl bg-[var(--fill)] p-3 text-sm">
+          {segs.map((s, i) => (
+            <li key={i} className="flex justify-between gap-3">
+              <span>{s.reps ? `${s.reps} × ` : ""}{s.km !== undefined ? (s.km < 1 ? `${Math.round(s.km * 1000)} m` : `${s.km} km`) : `${s.minutes} min`}</span>
+              <span className={s.pace ? "font-medium tabular-nums" : "muted"}>{s.pace ? `${s.pace}/km` : "easy"}{s.rest ? <span className="muted"> · {s.rest.replace(" walking rest", " walk")}</span> : null}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {k.easyPaceLimit && <p className="muted text-xs">Easy parts: no faster than {k.easyPaceLimit}/km.</p>}
+      {tips.length > 0 && (
+        <ul className="space-y-1.5 text-sm leading-relaxed">
+          {tips.map((t) => <li key={t.code} className="flex gap-2"><span className="bg-accent mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" />{((x) => x.charAt(0).toUpperCase() + x.slice(1))(t.text.replace(/^(To nail it|For it): /, ""))}</li>)}
+        </ul>
+      )}
     </section>
   );
 }
