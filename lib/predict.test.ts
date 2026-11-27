@@ -45,3 +45,23 @@ it("after the plan uses the quality sessions, sleep and the Cascais checkpoint",
   expect(tired.checkpoint!.target).toBeGreaterThan(80 * 60); expect(tired.checkpoint!.target).toBeLessThan(90 * 60);
   expect(tired.endBasis.join(" ")).toMatch(/quality session/);
 });
+
+describe("levers", () => {
+  const base = { vo2max: 57, race: null, longestKm: 22, weeklyKm: 65, adherence: 0.9, weeksLeft: 21, peakLongKm: 38, peakWeekKm: 95 };
+  it("prices consistency, long runs, quality sessions and sleep", () => {
+    const p = predictMarathon({ ...base, recentAdherence: 0.75, sleepH: 6.5,
+      workouts: [{ title: "Broken Miles", date: "2026-11-26", repKm: 1.2, reps: 4, pace: 223, strained: true }] })!;
+    const by = Object.fromEntries(p.levers.map((l) => [l.key, l]));
+    expect(by.consistency.secs).toBeGreaterThan(60);
+    expect(by.long.kind).toBe("risk");
+    expect(by.long.secs).toBeGreaterThan(120);
+    expect(by.quality.kind).toBe("gain");
+    expect(by.quality.secs).toBeGreaterThan(0);
+    expect(by.sleep.secs).toBeGreaterThan(0);
+  });
+  it("shows nothing left on the table when every lever is at its best", () => {
+    const p = predictMarathon({ ...base, longestKm: 38, recentAdherence: 1, sleepH: 7.5,
+      workouts: [{ title: "Tempo", date: "2026-11-23", repKm: 5, reps: 1, pace: 240, strained: false }] })!;
+    for (const l of p.levers) expect(l.secs).toBeLessThan(20);
+  });
+});

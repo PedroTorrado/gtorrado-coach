@@ -59,7 +59,7 @@ export type Prediction = {
   evidence: Evidence[]; fitnessToday: number; gain: number; gainWhy: string; endBasis: string[];
   checkpoint: { name: string; date: string; target: number; result: number | null; now: number; onDay: [number, number]; onDayMid: number } | null;
   /** What drives the after-the-plan estimate, and how many seconds each would take off at its best. */
-  levers: { key: "weeks" | "consistency" | "volume" | "sleep"; label: string; value: string; saves: number }[];
+  levers: { key: "consistency" | "long" | "quality" | "sleep"; label: string; kind: "gain" | "risk" | "ok"; value: string; secs: number; how: string }[];
   /** Training paces (s/km) for today's fitness, Daniels-style. */
   paces: { key: "E" | "M" | "T" | "I"; label: string; range: [number, number] }[];
 };
@@ -131,11 +131,29 @@ export function predictMarathon(input: PredictInput): Prediction | null {
   const end: [number, number] = [endMid - 240, endMid + 240];
   const endWith = (g: number) => raceTime(fitnessToday + g) * (1 + eEnd);
   const saves = (best: number, now: number) => Math.max(0, Math.round(endMid - endWith(now > 0 ? gain * best / now : gain)));
+  // The levers, each priced in seconds on the London estimate. "gain": time still on the table if it were at its best.
+  // "risk": time the forecast already counts on, lost if it doesn't happen.
+  const strained = ws.filter((z) => z.w.strained).length;
+  const qualityGain = (() => {
+    if (!strained) return 0;
+    const qi = evidence.findIndex((e) => e.label.includes("quality"));
+    const v2 = median(ws.map((z) => z.v + (z.w.strained ? 1 : 0)));
+    const f2 = evidence.reduce((t, e, k) => t + (k === qi ? v2 : e.vdot) * weights[k], 0) / weights.reduce((t, w) => t + w, 0);
+    return Math.max(0, Math.round(endMid - raceTime(f2 + gain) * (1 + eEnd)));
+  })();
+  const peakLong = Math.max(x.peakLongKm ?? 32, x.longestKm);
+  const eShort = enduranceCost(x.longestKm, Math.max(x.weeklyKm * 1.15, (x.peakWeekKm ?? 0) * 0.85 * Math.max(adh, 0.8))) + 0.01;
+  const longRisk = Math.max(0, Math.round(raceTime(fitnessToday + gain) * (1 + eShort) - endMid));
+  const lastQ = [...ws].sort((a, b) => b.w.date.localeCompare(a.w.date))[0]?.w;
   const levers: Prediction["levers"] = [
-    { key: "consistency", label: "Consistency", value: `${Math.round(adh * 100)}% of plan runs in the last 4 weeks`, saves: saves(1, adh) },
-    { key: "sleep", label: "Sleep", value: x.sleepH ? `${x.sleepH.toFixed(1)} h a night, last 2 weeks` : "no data", saves: saves(1, sleepF) },
-    { key: "volume", label: "Plan volume", value: x.peakWeekKm ? `peaks at ${Math.round(x.peakWeekKm)} km a week` : "unknown", saves: 0 },
-    { key: "weeks", label: "Time", value: `${Math.round(x.weeksLeft)} weeks to London`, saves: 0 },
+    { key: "consistency", label: "Consistency", kind: "gain", value: `${Math.round(adh * 100)}% of plan runs done in the last 4 weeks`, secs: saves(1, adh),
+      how: "Every run in the plan, especially the key sessions and the long run." },
+    { key: "long", label: "Long runs", kind: "risk", value: `longest so far ${Math.round(x.longestKm)} km; the plan builds to ${Math.round(peakLong)} km`, secs: longRisk,
+      how: `The forecast assumes you reach ${Math.round(peakLong)} km. Stopping at ${Math.round(x.longestKm)} km would cost this much.` },
+    { key: "quality", label: "Quality sessions", kind: strained ? "gain" : "ok", value: ws.length ? `${ws.length} in 6 weeks${lastQ ? `, last: ${lastQ.title} at ${paceStr(lastQ.pace)}/km` : ""}${strained ? `; ${strained} run mostly in zone 5` : ""}` : "none with laps yet", secs: qualityGain,
+      how: strained ? "Run the reps on pace and under control, not flat out: a session mostly in zone 5 counts for less." : "Reps on pace and under control. These count for 40% of your fitness score." },
+    { key: "sleep", label: "Sleep", kind: sleepF < 1 ? "gain" : "ok", value: x.sleepH ? `${x.sleepH.toFixed(1)} h a night over 2 weeks` : "no data", secs: saves(1, sleepF),
+      how: "Fitness gains land while you sleep. 7 h+ a night gets the full benefit." },
   ];
   const endBasis = [
     ...evidence.map((e) => `${e.label}: fitness ${e.vdot.toFixed(1)}`),

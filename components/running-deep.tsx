@@ -12,11 +12,16 @@ export function FitnessCard({ p }: { p: Prediction }) {
   const x = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
   const gap = need - day;
   return (
-    <section className="card space-y-4">
-      <div>
-        <h2>What it&apos;s built on</h2>
-        <p className="muted mt-0.5 text-xs">Fitness in VDOT, the race-fitness score from Jack Daniels&apos; running formulas.</p>
-      </div>
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+        <span>
+          <span className="block font-semibold">What it&apos;s built on</span>
+          <span className="muted block text-xs tabular-nums">Fitness {p.fitnessToday.toFixed(1)} today, {(p.fitnessToday + p.gain).toFixed(1)} on race day, {(p.needVdot - 1).toFixed(1)} needed</span>
+        </span>
+        <span className="muted text-lg leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
+      </summary>
+      <div className="mt-4 space-y-4">
+      <p className="muted text-xs">Fitness in VDOT, the race-fitness score from Jack Daniels&apos; running formulas.</p>
       <ul className="space-y-2.5">
         {p.evidence.map((e) => (
           <li key={e.label} className="space-y-1">
@@ -43,26 +48,35 @@ export function FitnessCard({ p }: { p: Prediction }) {
           The plan should add about {p.gain.toFixed(1)} by April. {gap <= 0 ? `That's ${(-gap).toFixed(1)} more than sub-${clock(p.goal)} needs.` : `That leaves ${gap.toFixed(1)} to find.`} Long runs to 32 km+ decide how much of it holds over 42 km.
         </p>
       </div>
-    </section>
+      </div>
+    </details>
   );
 }
 
-export function LeversCard({ p }: { p: Prediction }) {
-  const top = p.levers.filter((l) => l.saves >= 20);
+export function LeversCard({ p, updated }: { p: Prediction; updated: string | null }) {
+  const tag = (l: Prediction["levers"][number]) =>
+    l.kind === "risk" && l.secs >= 20 ? { text: `${mins(l.secs)} at stake`, cls: "text-accent" }
+    : l.kind === "gain" && l.secs >= 20 ? { text: `up to ${mins(l.secs)} off`, cls: "text-warn" }
+    : { text: "on track", cls: "text-good" };
   return (
     <section className="card space-y-3">
-      <h2>What moves it</h2>
-      <ul className="space-y-2.5">
-        {p.levers.map((l) => (
-          <li key={l.key} className="flex items-start justify-between gap-3 text-sm">
-            <span className="min-w-0"><span className="font-medium">{l.label}</span><span className="muted block text-xs">{l.value}</span></span>
-            <span className={`shrink-0 text-xs font-medium tabular-nums ${l.saves >= 20 ? "text-warn" : l.key === "weeks" || l.key === "volume" ? "muted" : "text-good"}`}>
-              {l.saves >= 20 ? `up to ${mins(l.saves)} off` : l.key === "weeks" || l.key === "volume" ? "set by the plan" : "maxed out"}
-            </span>
+      <div>
+        <h2>What moves it</h2>
+        <p className="muted mt-0.5 text-xs">{updated ? `Updated after your last run: ${updated}.` : "Updated after every run."}</p>
+      </div>
+      <ul className="space-y-3">
+        {p.levers.map((l) => { const t = tag(l); return (
+          <li key={l.key} className="space-y-0.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="font-medium">{l.label}</span>
+              <span className={`shrink-0 text-xs font-medium tabular-nums ${t.cls}`}>{t.text}</span>
+            </div>
+            <div className="muted text-xs">{l.value}</div>
+            <div className="text-xs leading-relaxed">{l.how}</div>
           </li>
-        ))}
+        ); })}
       </ul>
-      <p className="muted text-xs leading-relaxed">{top.length ? `${top.map((l, i) => i ? l.label.toLowerCase() : l.label).join(" and ")} ${top.length > 1 ? "are" : "is"} where the time is. The figures show how much the London estimate would drop at its best.` : "Everything you control is already at its best. Keep it there."}</p>
+      <p className="muted text-xs leading-relaxed">&quot;Up to&quot; is time still on the table if that lever were at its best. &quot;At stake&quot; is time the forecast already counts on.</p>
     </section>
   );
 }
