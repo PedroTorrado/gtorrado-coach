@@ -20,6 +20,8 @@ import { weekdayShort } from "@/lib/weeks";
 
 export const dynamic = "force-dynamic";
 
+const rank = (r: { name: string }) => (r.name.includes("London") ? 0 : r.name.includes("Cascais") ? 1 : 2);
+
 export default async function Running({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
   const { open } = await searchParams;
   let [d, updated] = await Promise.all([getRunning(), lastSyncLabel()]);
@@ -42,7 +44,8 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       <section className="card space-y-3">
         <Progress label="Runna plan" value={Math.min(d.planWeek, PLAN_WEEKS)} max={PLAN_WEEKS} right={`week ${d.planWeek} of ${PLAN_WEEKS}`} sub={`Started ${PLAN_START.slice(8)}/${PLAN_START.slice(5, 7)}`} />
         <div className="flex gap-2">
-          {d.races.map((r) => (
+          {/* London first, then Cascais, then the other B races. */}
+          {[...d.races].sort((x, y) => rank(x) - rank(y) || x.date.localeCompare(y.date)).map((r) => (
             <div key={r.name} className="min-w-0 flex-1 rounded-xl bg-[var(--bg)] px-3 py-2">
               <div className="text-sm"><span className="font-semibold tabular-nums">{r.daysToGo}</span> <span className="muted">days</span></div>
               <div className="muted truncate text-xs">{r.short}</div>
@@ -69,8 +72,8 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       {d.prediction && (
         <>
           <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
-          {d.tuneUps.map((u) => <TuneUpCard key={u.race.date} u={u} goal={d.prediction!.goal} />)}
           <CascaisCard p={d.prediction} daysToGo={d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null} />
+          {d.tuneUps.map((u) => <TuneUpCard key={u.race.date} u={u} goal={d.prediction!.goal} />)}
           <PacesCard p={d.prediction} />
         </>
       )}
