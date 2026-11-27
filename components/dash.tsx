@@ -218,11 +218,11 @@ export function secToPace(s: number): string {
   return `${m}:${String(Math.round(s - m * 60)).padStart(2, "0")}`;
 }
 
-const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
-const perKm = (s: number, km = 42.195) => { const p = Math.floor(s / km); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/km`; };
-const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+export const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+export const perKm = (s: number, km = 42.195) => { const p = Math.floor(s / km); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/km`; };
+export const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
-export function PredictionCard({ p, compact = false }: { p: import("@/lib/predict").Prediction; compact?: boolean }) {
+export function PredictionCard({ p, compact = false, deep = false }: { p: import("@/lib/predict").Prediction; compact?: boolean; deep?: boolean }) {
   if (compact) {
     const Col = ({ label, t, accent }: { label: string; t: number; accent?: boolean }) => (
       <div className="rounded-2xl bg-[var(--fill)] px-2 py-2.5 text-center">
@@ -255,7 +255,7 @@ export function PredictionCard({ p, compact = false }: { p: import("@/lib/predic
   return (
     <section className="card space-y-4">
       <div className="flex items-baseline justify-between">
-        <h2>Marathon estimate</h2>
+        <h2>{deep ? "London forecast" : "Marathon estimate"}</h2>
         <span className="muted text-xs">goal {clock(p.goal)} · {perKm(p.goal)}</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -289,7 +289,7 @@ export function PredictionCard({ p, compact = false }: { p: import("@/lib/predic
             ? `Sub-${clock(p.goal)} is within reach but not banked yet. Completing the big weeks, and sleeping enough to absorb them, is what tips it.`
             : `Sub-${clock(p.goal)} is a stretch on current form. Consistency is the biggest lever: every completed week moves the range down.`}
       </p>
-      {p.checkpoint && (
+      {p.checkpoint && !deep && (
         <div className="rounded-2xl bg-[var(--fill)] p-3 text-sm leading-relaxed">
           <div className="muted text-xs">Checkpoint · {p.checkpoint.name}, {new Date(`${p.checkpoint.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}</div>
           {p.checkpoint.result
@@ -297,7 +297,7 @@ export function PredictionCard({ p, compact = false }: { p: import("@/lib/predic
             : <div className="mt-0.5"><b className="tabular-nums">{hmsClock(p.checkpoint.target)}</b> ({perKm(p.checkpoint.target, 21.0975)}) or faster means sub-{clock(p.goal)} is on track. That's the race that decides your London pace.</div>}
         </div>
       )}
-      <details className="group">
+      {!deep && <details className="group">
         <summary className="muted cursor-pointer list-none text-xs">How this is worked out <span className="inline-block transition-transform group-open:rotate-90">›</span></summary>
         <div className="muted mt-2 space-y-2 text-xs leading-relaxed">
           <div><b>Now</b>: {p.basis.slice(0, 3).join("; ")}. Short long runs and lower weekly volume add time over 42 km.</div>
@@ -305,7 +305,7 @@ export function PredictionCard({ p, compact = false }: { p: import("@/lib/predic
           <ul className="list-disc space-y-1 pl-4">{p.endBasis.map((b) => <li key={b}>{b}.</li>)}</ul>
           <div>Fitness is in Jack Daniels' VDOT units and turns into race times with his formulas. Reps count as race pace for a distance about 6 times the rep.</div>
         </div>
-      </details>
+      </details>}
     </section>
   );
 }
