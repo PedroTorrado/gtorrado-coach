@@ -16,8 +16,7 @@ const greeting = () => {
   return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 };
 
-export default async function Today({ searchParams }: { searchParams: Promise<{ mock?: string }> }) {
-  const { mock } = await searchParams;
+export default async function Today() {
   const [t, game, days, running] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null), getRunning().catch(() => null)]);
   return (
     <div className="space-y-3 pb-6">
@@ -35,7 +34,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       </header>
 
       <TodayCallCard c={todayCall(t)} />
-      {mock && <BriefingRow t={t} text={t.briefing?.text ?? plainBriefing(t)} open={mock === "open"} />}
+      <BriefingRow t={t} text={t.briefing?.text ?? plainBriefing(t)} />
       <PlanCard t={t} supplements={days?.today.supplements ?? []} />
       {days && <LastSessionCard days={days} />}
       {running?.prediction && <PredictionCard p={running.prediction} compact />}
