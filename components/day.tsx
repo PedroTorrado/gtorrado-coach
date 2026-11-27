@@ -51,7 +51,7 @@ export function DayCard({ title, review, replies, emptyText }: { title: string; 
   );
 }
 
-function CoachReviewBlock({ r }: { r: CoachReview }) {
+export function CoachReviewBlock({ r }: { r: CoachReview }) {
   const Part = ({ title, items, dot }: { title: string; items: string[]; dot: string }) => items.length ? (
     <div className="space-y-1">
       <div className="eyebrow !text-[11px]">{title}</div>
