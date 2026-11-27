@@ -3,6 +3,7 @@ import { predictMarathon, vdotFrom, type Prediction, type Workout } from "../pre
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
+import { getRaces, mergeRaces, tuneUp, type Race, type TuneUp } from "../races";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
 import { describe, isQuality } from "../runna";
@@ -24,7 +25,9 @@ export type RunWeek = {
 
 export type RunningDash = {
   today: string; planWeek: number;
-  races: { name: string; date: string; daysToGo: number }[];
+  races: Race[];
+  /** B races other than Cascais (e.g. São Silvestre), each read against the London forecast. */
+  tuneUps: TuneUp[];
   weeks: RunWeek[];
   thisWeek: { km: number; plannedKm: number; done: number; planned: number; missed: PlannedRun[] };
   adherence: { done: number; due: number };
@@ -103,7 +106,7 @@ export function recentWorkouts(today: string, plan: PlannedRun[], runs: Activity
 }
 
 /** Pure: everything the page shows, from activities, the Runna plan and daily summaries. Tested without a database. */
-export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }): RunningDash {
+export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }, races: Race[] = mergeRaces(today, [])): RunningDash {
   const runs = acts.filter(isRun);
   const weekStarts = lastWeeks(today, 12);
   const weeks: RunWeek[] = weekStarts.map((start) => {
@@ -143,7 +146,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
 
   const dash: RunningDash = {
     today, planWeek: planWeek(today),
-    races: RACES.filter((r) => r.date >= today).map((r) => ({ name: r.name, date: r.date, daysToGo: daysBetween(today, r.date) })),
+    races, tuneUps: [],
     weeks,
     thisWeek: {
       km: cur.km, plannedKm: round1(thisWeekPlan.reduce((s, p) => s + (p.distanceKm ?? 0), 0)),
@@ -189,6 +192,10 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
       resultSeconds: (() => { const r = runs.find((a) => day(a) === cascais.date && (a.distance_km ?? 0) > 20.5 && (a.distance_km ?? 0) < 21.8); return r?.duration_min ? r.duration_min * 60 * 21.0975 / r.distance_km! : null; })(),
     } : null,
   }) : null;
+  if (dash.prediction && london) {
+    const weeksLeft = daysBetween(today, london.date) / 7;
+    dash.tuneUps = races.filter((r) => r.priority === "B" && !r.name.includes("Cascais") && r.distanceKm > 0).map((r) => tuneUp(dash.prediction!, r, weeksLeft));
+  }
   dash.notes = runningNotes(dash);
   return dash;
 }
@@ -209,7 +216,12 @@ function nextNotes(d: RunningDash): Insight[] {
   if (k) {
     const when = k.date === d.today ? "today" : k.date === addDays(d.today, 1) ? "tomorrow" : `${weekdayShort(k.date)} ${shortDate(k.date)}`;
     const work = k.segments?.length ? describe({ segments: k.segments, easyPaceLimit: k.easyPaceLimit ?? null, distanceKm: k.distanceKm }) : "";
-    if (k.kind === "long") {
+    const race = k.kind === "race" ? d.races.find((r) => r.date === k.date) : undefined;
+    if (race) {
+      const ms = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, "0")}`;
+      const t = race.target;
+      out.push({ code: "run-next-race", level: "info", group: "next", text: `Next key session: ${race.name}, ${when}. ${t ? `Runna's target is ${ms(t.paceLo)}-${ms(t.paceHi)}/km, ${ms(t.timeLo)} to ${ms(t.timeHi)}. ` : ""}Pacing and race-week tips are on its card under Race forecast.` });
+    } else if (k.kind === "long") {
       out.push({ code: "run-next-long", level: "info", group: "next", text: `Next key session: ${k.title}, ${when}. Keep it conversational${k.easyPaceLimit ? ` (no faster than ${k.easyPaceLimit}/km)` : ""} unless the plan has pace blocks.${work && /@/.test(work) ? ` The work: ${work}.` : ""}` });
       out.push({ code: "run-next-long-fuel", level: "info", group: "next", text: `For it: a big-carb day before (see Food), breakfast 2-3 h before, and 60-90 g carbs an hour from about 45 min. Use it to practise your gels for Cascais.` });
     } else {
@@ -288,7 +300,7 @@ export function runningNotes(d: RunningDash): Insight[] {
 
 export async function getRunning(today = londonDate()): Promise<RunningDash> {
   const from = addDays(lastWeeks(today, 12)[0], 0);
-  const [acts, plan, days] = await Promise.all([
+  const [acts, plan, days, races] = await Promise.all([
     activities(from, today, "running", 400).catch(() => [] as ActivitySummary[]),
     db().select({
       date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title,
@@ -298,11 +310,12 @@ export async function getRunning(today = londonDate()): Promise<RunningDash> {
       .where(and(gte(schema.runnaSessions.date, from), lte(schema.runnaSessions.date, addDays(today, 14))))
       .orderBy(asc(schema.runnaSessions.date)),
     daySummaries(from, today).catch(() => [] as DaySummary[]),
+    getRaces(today),
   ]);
   const [peak] = await db().select({ km: sql<number | null>`max(${schema.runnaSessions.distanceKm})` }).from(schema.runnaSessions)
     .where(and(gte(schema.runnaSessions.date, today), eq(schema.runnaSessions.kind, "long")));
   const weeksAhead = await db().select({ wk: sql<string>`date_trunc('week', ${schema.runnaSessions.date}::date)`, km: sql<number>`sum(${schema.runnaSessions.distanceKm})` })
     .from(schema.runnaSessions).where(gte(schema.runnaSessions.date, today)).groupBy(sql`1`);
   const peakWeekKm = Math.max(0, ...weeksAhead.map((w) => Number(w.km) || 0)) || null;
-  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm });
+  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm }, races);
 }

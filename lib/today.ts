@@ -2,7 +2,8 @@ import { range } from "@/lib/nutrition";
 /** Everything the Today tab, the morning briefing and the coach's daily context need. */
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { addDays, daysBetween, londonDate, planWeek, RACES, weekday } from "./dates";
+import { addDays, londonDate, planWeek, weekday } from "./dates";
+import { getRaces, type Race } from "./races";
 import { computeFlags, type Flag } from "./flags";
 import { activities, daySummaries, lastSync, type ActivitySummary, type DaySummary } from "./garmin";
 import { dayType, targets } from "./nutrition";
@@ -14,7 +15,7 @@ export type TodayData = {
   date: string;
   weekday: string;
   planWeek: number;
-  races: { name: string; date: string; daysToGo: number }[];
+  races: Race[];
   readiness: {
     sleepH: number | null; sleepScore: number | null; hrv: Baseline; hrvStatus: string | null;
     hrvBaselineLow: number | null; hrvBaselineHigh: number | null;
@@ -44,13 +45,14 @@ function baseline(days: DaySummary[], pick: (d: DaySummary) => number | null): B
 export async function getToday(date = londonDate()): Promise<TodayData> {
   const d = db();
   const tomorrow = addDays(date, 1);
-  const [days, sessions, events, acts, sync, brief] = await Promise.all([
+  const [days, sessions, events, acts, sync, brief, races] = await Promise.all([
     daySummaries(addDays(date, -30), date).catch(() => [] as DaySummary[]),
     d.select().from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, date), lte(schema.runnaSessions.date, tomorrow))).orderBy(asc(schema.runnaSessions.date)),
     d.select().from(schema.calendarEvents).where(and(lte(schema.calendarEvents.startDate, date), gte(schema.calendarEvents.endDate, date))),
     activities(date, date).catch(() => [] as ActivitySummary[]),
     lastSync().catch(() => ({ lastSyncUtc: null, lastError: null })),
     d.select().from(schema.briefings).where(eq(schema.briefings.date, date)),
+    getRaces(date),
   ]);
 
   const todayRuns = sessions.filter((s) => s.date === date && s.kind !== "stretch");
@@ -68,7 +70,7 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     date,
     weekday: weekday(date),
     planWeek: planWeek(date),
-    races: RACES.filter((r) => r.date >= date).map((r) => ({ name: r.name, date: r.date, daysToGo: daysBetween(date, r.date) })),
+    races,
     readiness: t ? {
       sleepH: num(t.sleep?.total_h), sleepScore: num(t.sleep?.score),
       hrv: baseline(days, (x) => num(x.hrv?.last_night_avg_ms)), hrvStatus: (t.hrv?.status as string) ?? null,

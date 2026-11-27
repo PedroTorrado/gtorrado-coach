@@ -21,7 +21,7 @@ export function CountUp({ to, decimals = 0, ms = 900 }: { to: number; decimals?:
   return <>{v.toLocaleString("en-GB", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</>;
 }
 
-export function Hero({ km, plannedKm, races }: { km: number; plannedKm: number; races: { name: string; daysToGo: number }[] }) {
+export function Hero({ km, plannedKm, races }: { km: number; plannedKm: number; races: { name: string; short?: string; daysToGo: number }[] }) {
   const pct = plannedKm > 0 ? Math.min(100, Math.round((km / plannedKm) * 100)) : 0;
   return (
     <section className="hero">
@@ -35,7 +35,7 @@ export function Hero({ km, plannedKm, races }: { km: number; plannedKm: number; 
       <div className="mt-4 flex flex-wrap gap-2">
         {races.map((r) => (
           <span key={r.name} className="hero-pill rounded-full px-3 py-1 text-xs font-medium backdrop-blur">
-            <span className="tabular-nums font-semibold"><CountUp to={r.daysToGo} /></span> days to {r.name}
+            <span className="tabular-nums font-semibold"><CountUp to={r.daysToGo} /></span> days to {r.short ?? r.name}
           </span>
         ))}
       </div>

@@ -82,8 +82,7 @@ export function LastSessionCard({ days }: { days: { today: DayReview; yesterday:
   );
 }
 
-export function WeekCard({ g, races }: { g: Game; races: { name: string; daysToGo: number }[] }) {
-  const short = (n: string) => n.replace(/^TCS /, "").replace(/ Marathon$/, "").replace(/ Half$/, " Half");
+export function WeekCard({ g, races }: { g: Game; races: { short: string; daysToGo: number }[] }) {
   return (
     <section className="card space-y-3">
       <h2>This week</h2>
@@ -96,7 +95,7 @@ export function WeekCard({ g, races }: { g: Game; races: { name: string; daysToG
           </div>
         ))}
       </div>
-      {races.length > 0 && <p className="muted text-center text-xs">{races.map((r) => `${r.daysToGo} days to ${short(r.name)}`).join(" · ")}</p>}
+      {races.length > 0 && <p className="muted text-center text-xs">{races.map((r, i) => `${r.short} in ${r.daysToGo}${i === 0 ? " days" : ""}`).join(" · ")}</p>}
     </section>
   );
 }

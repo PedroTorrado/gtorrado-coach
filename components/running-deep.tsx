@@ -1,5 +1,6 @@
 /** Running deep dive: what the London forecast is built on, what moves it, the Cascais half, and training paces. */
 import type { Prediction } from "@/lib/predict";
+import { raceWeekTips, type TuneUp } from "@/lib/races";
 import type { RunningDash } from "@/lib/dash/running";
 import { addDays } from "@/lib/dates";
 import { CoachReviewBlock } from "./day";
@@ -117,6 +118,71 @@ export function CascaisCard({ p, daysToGo }: { p: Prediction; daysToGo: number |
           </p>
         </>
       )}
+    </Fold>
+  );
+}
+
+const ms = (s: number) => { const r = Math.round(s); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
+const longDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** A short B race (São Silvestre): Runna's target against the forecast, what it means for London, and race-week tips. */
+export function TuneUpCard({ u, goal }: { u: TuneUp; goal: number }) {
+  const r = u.race, t = r.target, km = r.distanceKm;
+  const kmLabel = `${Number.isInteger(km) ? km : km.toFixed(1)} km`;
+  const verdict = !t ? `The forecast for the day is ${ms(u.onDay)} (${perKm(u.onDay, km)}).`
+    : u.onDay < t.timeLo - 20 ? `Your fitness points to about ${ms(u.onDay)}, a little quicker than Runna's target. Run the target for 8 km, then use what's left on the last 2.`
+    : u.onDay <= t.timeHi ? `Runna's target fits your forecast of ${ms(u.onDay)}. Even pacing gets you there.`
+    : `The forecast of ${ms(u.onDay)} is a bit slower than Runna's target. Start at ${ms(t.paceHi)}/km and only push from 8 km if it feels good.`;
+  const ahead = t ? t.timeLo <= u.onTrack : null;
+  return (
+    <Fold title={r.short} right={`B race · ${r.daysToGo} days`}
+      preview={`${longDay(r.date)} · ${t ? `target ${ms(t.timeLo)} · ` : ""}forecast ${ms(u.onDay)}`}>
+      <p className="muted text-xs">{r.name} · {longDay(r.date)} · {kmLabel}. Includes about 2% for racing mid-block.</p>
+      <div className="grid grid-cols-3 gap-2">
+        {([["Now", ms(u.now), perKm(u.now, km), false], ["On the day", ms(u.onDay), perKm(u.onDay, km), true],
+          ["Runna target", t ? ms(t.timeLo) : "–", t ? `${ms(t.paceLo)}-${ms(t.paceHi)}/km` : "not set", false]] as const).map(([label, big, small, accent]) => (
+          <div key={label} className="rounded-2xl bg-[var(--fill)] px-2 py-2.5 text-center">
+            <div className="muted text-[11px]">{label}</div>
+            <div className={`mt-0.5 text-lg font-semibold tabular-nums ${accent ? "text-accent" : ""}`}>{big}</div>
+            <div className="muted text-[11px] tabular-nums">{small}</div>
+          </div>
+        ))}
+      </div>
+      <p className="text-sm leading-relaxed">{verdict}</p>
+
+      <div className="space-y-2 border-t border-[var(--line)] pt-3">
+        <h3 className="text-sm font-semibold">What it says about London</h3>
+        <ul className="divide-y divide-[var(--line)] text-sm">
+          {u.targetMarathon && (
+            <li className="flex items-baseline justify-between gap-3 py-2">
+              <span>Runna&apos;s target as a marathon</span>
+              <span className="shrink-0 font-medium tabular-nums">{clock(u.targetMarathon[0])}-{clock(u.targetMarathon[1])}</span>
+            </li>
+          )}
+          <li className="flex items-baseline justify-between gap-3 py-2">
+            <span>Keeps sub-{clock(goal)} on track</span>
+            <span className="text-accent shrink-0 font-medium tabular-nums">{ms(u.onTrack)}</span>
+          </li>
+          <li className="flex items-baseline justify-between gap-3 py-2">
+            <span>Sub-{clock(goal)} shape, by April</span>
+            <span className="shrink-0 font-medium tabular-nums">{ms(u.goal)}</span>
+          </li>
+        </ul>
+        <p className="text-sm leading-relaxed">
+          Run <b className="tabular-nums">{ms(u.onTrack)}</b> ({perKm(u.onTrack, km)}) or faster and you&apos;re ahead of the line to sub-{clock(goal)}, with the rest of the plan still to come.
+          {ahead === false ? ` Runna's target is a controlled effort inside a marathon block, so finishing near it and short of ${ms(u.onTrack)} is no verdict on London; Cascais is the real check.` : ""}
+        </p>
+        <p className="muted text-xs">Converted with Jack Daniels&apos; race tables, which assume full marathon endurance.</p>
+      </div>
+
+      <div className="space-y-2 border-t border-[var(--line)] pt-3">
+        <h3 className="text-sm font-semibold">Race week</h3>
+        <ul className="space-y-2">
+          {raceWeekTips(r).map((tip) => (
+            <li key={tip.title} className="text-sm leading-relaxed"><b>{tip.title}.</b> {tip.text}</li>
+          ))}
+        </ul>
+      </div>
     </Fold>
   );
 }

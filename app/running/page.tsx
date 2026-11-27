@@ -1,5 +1,5 @@
 import { CoachNotes, PredictionCard, Progress, Stat } from "@/components/dash";
-import { CascaisCard, FitnessCard, LastRunCard, SessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
+import { CascaisCard, FitnessCard, TuneUpCard, LastRunCard, SessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
 import { lastSyncLabel } from "@/lib/dash/updated";
@@ -43,8 +43,9 @@ export default async function Running({ searchParams }: { searchParams: Promise<
         <Progress label="Runna plan" value={Math.min(d.planWeek, PLAN_WEEKS)} max={PLAN_WEEKS} right={`week ${d.planWeek} of ${PLAN_WEEKS}`} sub={`Started ${PLAN_START.slice(8)}/${PLAN_START.slice(5, 7)}`} />
         <div className="flex gap-2">
           {d.races.map((r) => (
-            <div key={r.name} className="flex-1 rounded-xl bg-[var(--bg)] px-3 py-2 text-sm">
-              <span className="font-semibold tabular-nums">{r.daysToGo}</span> <span className="muted">days to {r.name}</span>
+            <div key={r.name} className="min-w-0 flex-1 rounded-xl bg-[var(--bg)] px-3 py-2">
+              <div className="text-sm"><span className="font-semibold tabular-nums">{r.daysToGo}</span> <span className="muted">days</span></div>
+              <div className="muted truncate text-xs">{r.short}</div>
             </div>
           ))}
         </div>
@@ -68,6 +69,7 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       {d.prediction && (
         <>
           <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
+          {d.tuneUps.map((u) => <TuneUpCard key={u.race.date} u={u} goal={d.prediction!.goal} />)}
           <CascaisCard p={d.prediction} daysToGo={d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null} />
           <PacesCard p={d.prediction} />
         </>
