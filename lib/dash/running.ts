@@ -33,6 +33,7 @@ export type RunningDash = {
   nextQuality: PlannedRun | null;
   nextKey: PlannedRun | null; // next quality session or long run
   tomorrow: PlannedRun | null;
+  todayRun: PlannedRun | null; // today's planned run, if any
   lastRun: ActivitySummary | null; // most recent run in the last 3 days
   lastPlanned: PlannedRun | null; // what the plan asked for that day
   weekSoFar: { km: number; plannedKm: number; done: number; due: number };
@@ -150,6 +151,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     },
     adherence: { done: due.filter(done).length, due: due.length },
     longest4w, vo2: vo2ByWeek, nextQuality, nextKey, tomorrow, lastRun, lastPlanned,
+    todayRun: plan.find((p) => p.date === today) ?? null,
     weekSoFar: { km: cur.km, plannedKm: round1(dueSoFar.reduce((s, p) => s + (p.distanceKm ?? 0), 0)), done: dueSoFar.filter(done).length, due: dueSoFar.length },
     prediction: null,
     notes: [],

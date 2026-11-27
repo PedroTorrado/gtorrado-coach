@@ -47,7 +47,7 @@ export function PlanCard({ t, supplements }: { t: TodayData; supplements: string
   return (
     <section className="card space-y-2.5">
       <h2>Today&apos;s plan</h2>
-      {t.runs.length ? t.runs.map((r) => <Item key={r.title} href="/running" kind="Run" title={r.title} sub={r.summary} done={r.completed} />)
+      {t.runs.length ? t.runs.map((r) => <Item key={r.title} href="/running?open=session#session" kind="Run" title={r.title} sub={r.summary} done={r.completed} />)
         : <p className="muted text-sm">Rest from running today.</p>}
       {t.strength.map((s) => <Item key={s.title} href="/strength" kind="Gym" title={s.title} sub="Tap for the full session" done={gymDone} />)}
       <div className="pt-1"><SupplementChecklist date={t.date} taken={supplements} /></div>
@@ -102,19 +102,43 @@ export function WeekCard({ g, races }: { g: Game; races: { name: string; daysToG
 }
 
 /** Option B: recovery in one line, opening to the full morning briefing. */
+type Tone = "good" | "ok" | "bad";
+const TONE: Record<Tone, string> = { good: "text-good", ok: "text-warn", bad: "text-bad" };
+const DOT_T: Record<Tone, string> = { good: "bg-good", ok: "bg-warn", bad: "bg-bad" };
+
+/** Recovery in one line, colour-coded, opening to the full morning briefing. */
 export function BriefingRow({ t, text, open = false }: { t: TodayData; text: string; open?: boolean }) {
   const r = t.readiness;
-  const parts = r ? [r.sleepH !== null ? `Sleep ${r.sleepH.toFixed(1)} h` : null, r.hrv.now !== null ? `HRV ${r.hrv.now}` : null, r.rhr.now !== null ? `RHR ${r.rhr.now}` : null].filter(Boolean) : [];
+  const items: { label: string; value: string; tone: Tone }[] = [];
+  if (r?.sleepH != null) items.push({ label: "Sleep", value: `${r.sleepH.toFixed(1)} h`, tone: r.sleepH >= 7 ? "good" : r.sleepH >= 6 ? "ok" : "bad" });
+  if (r?.hrv.now != null) {
+    const lo = r.hrvBaselineLow, hi = r.hrvBaselineHigh;
+    items.push({ label: "HRV", value: `${r.hrv.now}`, tone: lo == null ? "ok" : r.hrv.now >= lo ? "good" : r.hrv.now >= lo * 0.93 ? "ok" : "bad" });
+  }
+  if (r?.rhr.now != null) {
+    const base = r.rhr.avg28;
+    items.push({ label: "RHR", value: `${r.rhr.now}`, tone: base == null ? "ok" : r.rhr.now <= base + 1 ? "good" : r.rhr.now <= base + 4 ? "ok" : "bad" });
+  }
   return (
     <details className="card group !py-3" open={open}>
       <summary className="flex cursor-pointer list-none items-center gap-3">
         <span className="min-w-0 flex-1">
           <span className="muted block text-xs">Morning briefing</span>
-          <span className="block truncate text-sm font-medium tabular-nums">{parts.length ? parts.join(" · ") : "No recovery data yet"}</span>
+          {items.length ? (
+            <span className="mt-0.5 flex flex-wrap gap-x-4 gap-y-1 text-sm font-medium tabular-nums">
+              {items.map((i) => (
+                <span key={i.label} className="inline-flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${DOT_T[i.tone]}`} aria-hidden />
+                  <span className="muted font-normal">{i.label}</span> <span className={TONE[i.tone]}>{i.value}</span>
+                </span>
+              ))}
+            </span>
+          ) : <span className="block text-sm font-medium">No recovery data yet</span>}
         </span>
         <span className="muted text-lg leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
       </summary>
       <p className="mt-3 whitespace-pre-line text-sm leading-relaxed">{text}</p>
+      <p className="muted mt-2 text-xs">Green: at or better than your normal. Amber: a little off. Red: well off, so go easier.</p>
     </details>
   );
 }

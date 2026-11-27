@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 const TABS = [
   { href: "/", label: "Today", icon: "M12 3v2m0 14v2m9-9h-2M5 12H3m15.4-6.4-1.4 1.4M7 17l-1.4 1.4m12.8 0L17 17M7 7 5.6 5.6M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" },
@@ -12,6 +13,9 @@ const TABS = [
 
 export function TabBar() {
   const path = usePathname();
+  // Highlight the tapped tab straight away, before the next page arrives.
+  const [pending, setPending] = useState<string | null>(null);
+  useEffect(() => { setPending(null); }, [path]);
   if (path.startsWith("/login")) return null;
   const tab = TABS.find((t) => (t.href === "/" ? path === "/" : path.startsWith(t.href)))?.label.toLowerCase() ?? "coach";
   return (
@@ -28,10 +32,11 @@ export function TabBar() {
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <ul className="mx-auto flex max-w-xl justify-around">
           {TABS.map((t) => {
-            const active = t.href === "/" ? path === "/" : path.startsWith(t.href);
+            const here = t.href === "/" ? path === "/" : path.startsWith(t.href);
+            const active = pending ? pending === t.href : here;
             return (
               <li key={t.href}>
-                <Link href={t.href} aria-current={active ? "page" : undefined} className={`flex w-16 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "muted"}`}>
+                <Link href={t.href} onClick={() => { if (!here) setPending(t.href); }} aria-current={active ? "page" : undefined} className={`tab-link flex w-16 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "text-accent" : "muted"}`}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={t.icon} /></svg>
                   {t.label}
                 </Link>
