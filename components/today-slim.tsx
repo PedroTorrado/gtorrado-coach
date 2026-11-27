@@ -100,3 +100,21 @@ export function WeekCard({ g, races }: { g: Game; races: { name: string; daysToG
     </section>
   );
 }
+
+/** Option B: recovery in one line, opening to the full morning briefing. */
+export function BriefingRow({ t, text, open = false }: { t: TodayData; text: string; open?: boolean }) {
+  const r = t.readiness;
+  const parts = r ? [r.sleepH !== null ? `Sleep ${r.sleepH.toFixed(1)} h` : null, r.hrv.now !== null ? `HRV ${r.hrv.now}` : null, r.rhr.now !== null ? `RHR ${r.rhr.now}` : null].filter(Boolean) : [];
+  return (
+    <details className="card group !py-3" open={open}>
+      <summary className="flex cursor-pointer list-none items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className="muted block text-xs">Morning briefing</span>
+          <span className="block truncate text-sm font-medium tabular-nums">{parts.length ? parts.join(" · ") : "No recovery data yet"}</span>
+        </span>
+        <span className="muted text-lg leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
+      </summary>
+      <p className="mt-3 whitespace-pre-line text-sm leading-relaxed">{text}</p>
+    </details>
+  );
+}

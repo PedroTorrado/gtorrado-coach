@@ -5,7 +5,8 @@ import { getGame } from "@/lib/game";
 import { getDayReviews } from "@/lib/review";
 import { getToday } from "@/lib/today";
 import { todayCall } from "@/lib/today-call";
-import { LastSessionCard, PlanCard, TodayCallCard, WeekCard } from "@/components/today-slim";
+import { plainBriefing } from "@/lib/briefing-plain";
+import { BriefingRow, LastSessionCard, PlanCard, TodayCallCard, WeekCard } from "@/components/today-slim";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,8 @@ const greeting = () => {
   return h < 5 ? "Good evening" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 };
 
-export default async function Today() {
+export default async function Today({ searchParams }: { searchParams: Promise<{ mock?: string }> }) {
+  const { mock } = await searchParams;
   const [t, game, days, running] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null), getRunning().catch(() => null)]);
   return (
     <div className="space-y-3 pb-6">
@@ -33,6 +35,7 @@ export default async function Today() {
       </header>
 
       <TodayCallCard c={todayCall(t)} />
+      {mock && <BriefingRow t={t} text={t.briefing?.text ?? plainBriefing(t)} open={mock === "open"} />}
       <PlanCard t={t} supplements={days?.today.supplements ?? []} />
       {days && <LastSessionCard days={days} />}
       {running?.prediction && <PredictionCard p={running.prediction} compact />}
