@@ -222,7 +222,7 @@ export const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor
 export const perKm = (s: number, km = 42.195) => { const p = Math.floor(s / km); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/km`; };
 export const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
-export function PredictionCard({ p, compact = false, deep = false }: { p: import("@/lib/predict").Prediction; compact?: boolean; deep?: boolean }) {
+export function PredictionCard({ p, compact = false, deep = false, children }: { p: import("@/lib/predict").Prediction; compact?: boolean; deep?: boolean; children?: React.ReactNode }) {
   if (compact) {
     const Col = ({ label, t, accent }: { label: string; t: number; accent?: boolean }) => (
       <div className="rounded-2xl bg-[var(--fill)] px-2 py-2.5 text-center">
@@ -306,6 +306,7 @@ export function PredictionCard({ p, compact = false, deep = false }: { p: import
           <div>Fitness is in Jack Daniels' VDOT units and turns into race times with his formulas. Reps count as race pace for a distance about 6 times the rep.</div>
         </div>
       </details>}
+      {children}
     </section>
   );
 }

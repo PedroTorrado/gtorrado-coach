@@ -49,8 +49,7 @@ export default async function Running() {
 
       {d.prediction && (
         <>
-          <PredictionCard p={d.prediction} deep />
-          <FitnessCard p={d.prediction} />
+          <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
           <LeversCard p={d.prediction} updated={lastRunLabel} />
           <CascaisCard p={d.prediction} daysToGo={d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null} />
           <PacesCard p={d.prediction} />

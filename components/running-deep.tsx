@@ -6,16 +6,16 @@ const pace = (s: number) => { const p = Math.round(s); return `${Math.floor(p / 
 const mins = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${Math.round(s)} s`);
 const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
-export function FitnessCard({ p }: { p: Prediction }) {
+export function FitnessCard({ p, inline = false }: { p: Prediction; inline?: boolean }) {
   const need = p.needVdot - 1, day = p.fitnessToday + p.gain;
   const lo = Math.floor(Math.min(p.fitnessToday, need) - 1), hi = Math.ceil(Math.max(day, need) + 1);
   const x = (v: number) => `${((v - lo) / (hi - lo)) * 100}%`;
   const gap = need - day;
   return (
-    <details className="card group">
+    <details className={inline ? "group border-t border-[var(--line)] pt-3" : "card group"}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
         <span>
-          <span className="block font-semibold">What it&apos;s built on</span>
+          <span className={`block ${inline ? "text-sm font-medium" : "font-semibold"}`}>What it&apos;s built on</span>
           <span className="muted block text-xs tabular-nums">Fitness {p.fitnessToday.toFixed(1)} today, {(p.fitnessToday + p.gain).toFixed(1)} on race day, {(p.needVdot - 1).toFixed(1)} needed</span>
         </span>
         <span className="muted text-lg leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
