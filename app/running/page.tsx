@@ -1,15 +1,32 @@
-import { BarChart, ChartCard, CoachNotes, LineChart, Progress, Stat, Stats } from "@/components/dash";
+import { CoachNotes, PredictionCard, Progress, Stat } from "@/components/dash";
+import { CascaisCard, FitnessCard, LastRunCard, LeversCard, NextSessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
 import { lastSyncLabel } from "@/lib/dash/updated";
-import { BadgeCase, StreakChip } from "@/components/game";
-import { getGame } from "@/lib/game";
+import { syncCalendars } from "@/lib/calendar-sync";
+import { getSetting } from "@/lib/settings";
+
+/** True when the latest run (London local time) started after the last calendar sync, and that sync is over 10 minutes old. */
+async function calendarBehind(runStartLocal: string | null): Promise<boolean> {
+  if (!runStartLocal) return false;
+  const at = await getSetting("calendar_synced_at").catch(() => null);
+  if (!at) return true;
+  const synced = new Date(at).getTime();
+  const local = new Date(synced).toLocaleString("sv-SE", { timeZone: "Europe/London" }).replace(" ", "T");
+  return runStartLocal.replace(" ", "T") > local && Date.now() - synced > 10 * 60 * 1000;
+}
 import { weekdayShort } from "@/lib/weeks";
 
 export const dynamic = "force-dynamic";
 
 export default async function Running() {
-  const [d, updated, game] = await Promise.all([getRunning(), lastSyncLabel(), getGame().catch(() => null)]);
+  let [d, updated] = await Promise.all([getRunning(), lastSyncLabel()]);
+  // A run newer than the last Runna calendar sync: pull the calendar now (laps, completed flags) so the levers reflect it.
+  if (await calendarBehind(d.lastRun?.start_local ?? null)) {
+    const synced = await Promise.race([syncCalendars().then(() => true).catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 8000))]);
+    if (synced) d = await getRunning();
+  }
+  const lastRunLabel = d.lastRun ? `${weekdayShort((d.lastRun.start_local ?? "").slice(0, 10))} ${(d.lastRun.name ?? "run").split(" - ").pop()}` : null;
   const adherence = d.adherence.due ? Math.round((d.adherence.done / d.adherence.due) * 100) : null;
   const vo2 = d.vo2.map((v) => v.value).filter((v): v is number => v !== null);
   return (
@@ -18,7 +35,6 @@ export default async function Running() {
         <h1 className="large-title">Running</h1>
         <p className="muted text-sm">London 2027, sub-2:50 · goal pace {GOAL_PACE}/km</p>
       </header>
-      {game && <StreakChip s={game.streaks.find((x) => x.key === "runs")!} />}
 
       <section className="card space-y-3">
         <Progress label="Runna plan" value={Math.min(d.planWeek, PLAN_WEEKS)} max={PLAN_WEEKS} right={`week ${d.planWeek} of ${PLAN_WEEKS}`} sub={`Started ${PLAN_START.slice(8)}/${PLAN_START.slice(5, 7)}`} />
@@ -31,35 +47,30 @@ export default async function Running() {
         </div>
       </section>
 
-      <CoachNotes date={d.today} items={d.notes} tab="running" updated={updated} />
+      <WeekRunsCard d={d} />
+      {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} />}
+      <NextSessionCard d={d} />
+      {(() => { const plan = d.notes.filter((n) => n.group !== "last" && n.group !== "next"); const flagged = plan.filter((n) => n.level === "watch" || n.level === "act").length;
+        return <CoachNotes date={d.today} items={plan} tab="running" updated={updated} fold={flagged ? `${flagged} to watch, ${plan.length - flagged} going well` : `${plan.length} notes, all going well`} />; })()}
 
-      <Stats>
-        <Stat label="This week" value={`${d.thisWeek.km} km`} sub={`of ${d.thisWeek.plannedKm} km planned · ${d.thisWeek.done}/${d.thisWeek.planned} runs`}
-          tone={d.thisWeek.missed.length ? "warn" : undefined} />
-        <Stat label="Plan runs done" value={adherence !== null ? `${adherence}%` : "–"} sub={`${d.adherence.done} of ${d.adherence.due} so far`}
-          tone={adherence === null ? undefined : adherence >= 90 ? "good" : "warn"} />
-        <Stat label="Longest run" value={`${d.longest4w} km`} sub="last 4 weeks" />
-        <Stat label="VO2 max" value={vo2.length ? `${vo2[vo2.length - 1].toFixed(0)}` : "–"}
-          sub={vo2.length > 1 ? `${vo2[vo2.length - 1] - vo2[0] >= 0 ? "+" : ""}${(vo2[vo2.length - 1] - vo2[0]).toFixed(1)} in 12 weeks` : "Garmin estimate"} />
-      </Stats>
-
-      <ChartCard title="Weekly distance" sub="Last 12 weeks, km" legend={[{ label: "Done", kind: "fill" }, { label: "Runna plan", kind: "ghost" }]}>
-        <BarChart unit="km" data={d.weeks.map((w) => ({ label: w.label, value: w.km, plan: w.plannedKm }))} />
-      </ChartCard>
-
-      <ChartCard title="Long run" sub="Longest run each week, km">
-        <LineChart unit="km" decimals={0} data={d.weeks.map((w) => ({ label: w.label, value: w.longestKm || null }))} />
-      </ChartCard>
-
-      <ChartCard title="Easy-run pace" sub="Average per week, min/km (higher on the chart is faster)">
-        <LineChart unit="/km" invert data={d.weeks.map((w) => ({ label: w.label, value: w.easyPaceSec }))} />
-        <p className="muted text-xs">Average HR on easy runs this week: {d.weeks[d.weeks.length - 1].easyHr ? Math.round(d.weeks[d.weeks.length - 1].easyHr!) : "–"}</p>
-      </ChartCard>
-
-      {d.thisWeek.missed.length > 0 && (
-        <p className="muted text-xs">Missed this week: {d.thisWeek.missed.map((m) => `${weekdayShort(m.date)} ${m.title}`).join(", ")}</p>
+      <h2 className="px-1 pt-3 text-[22px]">Race forecast</h2>
+      {d.prediction && (
+        <>
+          <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
+          <LeversCard p={d.prediction} updated={lastRunLabel} />
+          <CascaisCard p={d.prediction} daysToGo={d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null} />
+          <PacesCard p={d.prediction} />
+        </>
       )}
-      {game && <BadgeCase badges={game.badges.filter((b) => ["half", "thirty", "fast10", "perfect", "big-week", "twenty"].includes(b.key))} />}
+
+      <section className="grid grid-cols-3 gap-2">
+        <Stat label="Runs done" value={adherence !== null ? `${adherence}%` : "–"} sub={`${d.adherence.done} of ${d.adherence.due}`}
+          tone={adherence === null ? undefined : adherence >= 90 ? "good" : "warn"} />
+        <Stat label="Longest run" value={`${d.longest4w} km`} sub="last 4 wks" />
+        <Stat label="VO2 max" value={vo2.length ? `${vo2[vo2.length - 1].toFixed(0)}` : "–"}
+          sub={vo2.length > 1 ? `${vo2[vo2.length - 1] - vo2[0] >= 0 ? "+" : ""}${(vo2[vo2.length - 1] - vo2[0]).toFixed(1)} in 12 wks` : "Garmin"} />
+      </section>
+
     </div>
   );
 }

@@ -6,7 +6,8 @@ import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from ".
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
 import { describe, isQuality } from "../runna";
-import { workoutNotes } from "../review";
+import { runKind, workoutNotes } from "../review";
+import { coachReview, type CoachReview } from "../session-review";
 import type { RunnaSegment } from "@/db/schema";
 import { avg, inWeek, lastWeeks, paceSec, round1, shortDate, weekdayShort } from "../weeks";
 
@@ -37,6 +38,10 @@ export type RunningDash = {
   weekSoFar: { km: number; plannedKm: number; done: number; due: number };
   prediction: Prediction | null;
   notes: Insight[];
+  /** This week's Runna runs, Monday to Sunday, with what was done. */
+  week: { date: string; title: string; kind: string; plannedKm: number | null; doneKm: number | null; done: boolean; past: boolean }[];
+  /** The most recent run in the last 7 days, with the coach's review. */
+  lastSession: { date: string; title: string; stats: string; review: CoachReview | null } | null;
 };
 
 const STD = [[5000, "5K"], [10000, "10K"], [21097, "half marathon"], [42195, "marathon"]] as const;
@@ -148,6 +153,19 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     weekSoFar: { km: cur.km, plannedKm: round1(dueSoFar.reduce((s, p) => s + (p.distanceKm ?? 0), 0)), done: dueSoFar.filter(done).length, due: dueSoFar.length },
     prediction: null,
     notes: [],
+    week: thisWeekPlan.map((p) => {
+      const km = runs.filter((r) => day(r) === p.date).reduce((t, r) => t + (r.distance_km ?? 0), 0);
+      return { date: p.date, title: p.title, kind: p.kind, plannedKm: p.distanceKm, doneKm: km ? round1(km) : null, done: done(p), past: p.date < today };
+    }),
+    lastSession: (() => {
+      const a = [...runs].filter((r) => day(r) >= addDays(today, -7) && day(r) <= today && (r.distance_km ?? 0) > 1).sort((x, y) => (y.start_local ?? "").localeCompare(x.start_local ?? ""))[0];
+      if (!a) return null;
+      const p = plan.find((q) => q.date === day(a)) ?? null;
+      const planned = p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null;
+      const stats = [a.distance_km ? `${round1(a.distance_km)} km` : null, a.avg_pace ? a.avg_pace.replace("/km", "") + "/km" : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
+      return { date: day(a), title: (p?.title ?? (a.name ?? "Run").split(" - ").pop()!), stats,
+        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === day(a)) ?? null, plan.filter((q) => q.date > day(a)).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null }))) };
+    })(),
   };
   const london = RACES.find((r) => r.name.includes("London"));
   const cascais = RACES.find((r) => r.name.includes("Cascais"));
