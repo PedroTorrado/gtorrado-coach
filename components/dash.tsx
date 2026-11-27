@@ -222,7 +222,33 @@ const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3
 const perKm = (s: number, km = 42.195) => { const p = Math.floor(s / km); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/km`; };
 const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
-export function PredictionCard({ p }: { p: import("@/lib/predict").Prediction }) {
+export function PredictionCard({ p, compact = false }: { p: import("@/lib/predict").Prediction; compact?: boolean }) {
+  if (compact) {
+    const Col = ({ label, t, accent }: { label: string; t: number; accent?: boolean }) => (
+      <div className="rounded-2xl bg-[var(--fill)] px-2 py-2.5 text-center">
+        <div className="muted text-[11px]">{label}</div>
+        <div className={`mt-0.5 text-xl font-semibold tabular-nums ${accent ? "text-accent" : ""}`}>{clock(t)}</div>
+        <div className="muted text-[11px] tabular-nums">{perKm(t)}</div>
+      </div>
+    );
+    return (
+      <Link href="/running" className="card block space-y-3">
+        <div className="flex items-baseline justify-between">
+          <h2>Marathon estimate</h2>
+          <span className="muted text-lg leading-none" aria-hidden>›</span>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <Col label="Now" t={p.nowMid} />
+          <Col label="After the plan" t={p.endMid} accent />
+          <Col label="Goal" t={p.goal} />
+        </div>
+        <p className="muted text-xs">
+          {p.endMid <= p.goal ? `On track for sub-${clock(p.goal)}.` : p.end[0] <= p.goal ? `Sub-${clock(p.goal)} is within reach.` : `Sub-${clock(p.goal)} is a stretch on current form.`}
+          {p.checkpoint && !p.checkpoint.result ? ` Cascais checkpoint: ${hmsClock(p.checkpoint.target)}.` : ""}
+        </p>
+      </Link>
+    );
+  }
   const min = Math.min(p.end[0], p.goal) - 600, max = Math.max(p.now[1], p.end[1]) + 300;
   const x = (s: number) => `${((s - min) / (max - min)) * 100}%`;
   const band = (r: [number, number], cls: string) => <div className={`absolute top-0 h-full rounded-full ${cls}`} style={{ left: x(r[0]), width: `calc(${x(r[1])} - ${x(r[0])})` }} />;

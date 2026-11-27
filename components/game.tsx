@@ -8,7 +8,7 @@ const RING_COLOR: Record<Ring["key"], string> = {
   sleep: "var(--color-ring-sleep)",
 };
 
-function RingSvg({ ring, size = 76 }: { ring: Ring; size?: number }) {
+export function RingSvg({ ring, size = 76 }: { ring: Ring; size?: number }) {
   const r = size / 2 - 4;
   const pct = Math.max(0, Math.min(1, ring.value / ring.max));
   const closed = ring.value >= ring.max;

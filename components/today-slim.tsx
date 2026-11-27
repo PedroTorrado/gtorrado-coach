@@ -1,0 +1,102 @@
+/** The slim Today page: the coach's call, today's plan, the last session, and the week at a glance. */
+import Link from "next/link";
+import type { Game } from "@/lib/game";
+import type { DayReview } from "@/lib/review";
+import type { TodayData } from "@/lib/today";
+import type { TodayCall } from "@/lib/today-call";
+import { CoachReviewBlock } from "./day";
+import { RingSvg } from "./game";
+import { SupplementChecklist } from "./supplements";
+
+const DOT = { go: "bg-good", easy: "bg-warn", rest: "bg-bad" } as const;
+const Chevron = () => <span className="muted text-lg leading-none" aria-hidden>›</span>;
+
+export function TodayCallCard({ c }: { c: TodayCall }) {
+  const Row = ({ label, text }: { label: string; text: string }) => (
+    <div className="flex gap-3 text-sm"><span className="muted w-9 shrink-0">{label}</span><span>{text}</span></div>
+  );
+  return (
+    <section className="card space-y-3">
+      <div className="flex items-center gap-2">
+        <span className={`h-2 w-2 rounded-full ${DOT[c.tone]}`} aria-hidden />
+        <span className="eyebrow !text-[11px]">Today&apos;s call</span>
+      </div>
+      <p className="text-[19px] leading-snug" style={{ fontFamily: "var(--serif)" }}>{c.headline}</p>
+      <div className="space-y-1.5">
+        <Row label="Run" text={c.run} />
+        <Row label="Gym" text={c.gym} />
+        <Row label="Fuel" text={c.fuel} />
+      </div>
+    </section>
+  );
+}
+
+export function PlanCard({ t, supplements }: { t: TodayData; supplements: string[] }) {
+  const gymDone = t.todaysActivities.some((a) => (a.type ?? "").includes("strength"));
+  const Item = ({ href, kind, title, sub, done }: { href: string; kind: string; title: string; sub?: string; done: boolean }) => (
+    <Link href={href} className="flex items-center gap-3 rounded-xl bg-[var(--fill)] p-3">
+      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs ${done ? "border-good bg-good text-white" : "border-[var(--muted)]"}`} aria-hidden>{done ? "✓" : ""}</span>
+      <span className="min-w-0 flex-1">
+        <span className="muted block text-xs">{kind}</span>
+        <span className="block truncate font-semibold">{title}</span>
+        {sub && <span className="muted block truncate text-xs">{sub}</span>}
+      </span>
+      <Chevron />
+    </Link>
+  );
+  return (
+    <section className="card space-y-2.5">
+      <h2>Today&apos;s plan</h2>
+      {t.runs.length ? t.runs.map((r) => <Item key={r.title} href="/running" kind="Run" title={r.title} sub={r.summary} done={r.completed} />)
+        : <p className="muted text-sm">Rest from running today.</p>}
+      {t.strength.map((s) => <Item key={s.title} href="/strength" kind="Gym" title={s.title} sub="Tap for the full session" done={gymDone} />)}
+      <div className="pt-1"><SupplementChecklist date={t.date} taken={supplements} /></div>
+    </section>
+  );
+}
+
+export function LastSessionCard({ days }: { days: { today: DayReview; yesterday: DayReview } }) {
+  const pick = [days.today, days.yesterday].flatMap((d) => [...d.workouts].reverse().map((w) => ({ d, w }))).find((x) => x.w.review);
+  if (!pick) return null;
+  const { d, w } = pick, r = w.review!;
+  const when = d.date === days.today.date ? "Today" : "Yesterday";
+  // "Kensington and Chelsea - W5 Thu Intervals - Broken Miles" reads as "Broken Miles".
+  const name = w.title.split(" - ").pop()!.trim();
+  const headline = r.headline.split(w.title).join(name);
+  return (
+    <section className="card space-y-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2>Last session</h2>
+        <span className="muted shrink-0 text-xs">{when}{w.time ? ` · ${w.time}` : ""}</span>
+      </div>
+      <div className="font-semibold">{name}</div>
+      {w.stats && <p className="muted text-xs tabular-nums">{w.stats}</p>}
+      <details className="group">
+        <summary className="cursor-pointer list-none">
+          <p className="text-[17px] leading-snug group-open:hidden" style={{ fontFamily: "var(--serif)" }}>{headline}</p>
+          <span className="text-accent mt-1.5 inline-block text-sm font-medium group-open:hidden">See more</span>
+        </summary>
+        <CoachReviewBlock r={{ ...r, headline }} />
+      </details>
+    </section>
+  );
+}
+
+export function WeekCard({ g, races }: { g: Game; races: { name: string; daysToGo: number }[] }) {
+  const short = (n: string) => n.replace(/^TCS /, "").replace(/ Marathon$/, "").replace(/ Half$/, " Half");
+  return (
+    <section className="card space-y-3">
+      <h2>This week</h2>
+      <div className="grid grid-cols-3 gap-1 text-center">
+        {g.rings.map((r) => (
+          <div key={r.key} className="flex flex-col items-center gap-1">
+            <RingSvg ring={r} size={60} />
+            <div className="text-xs font-semibold">{r.label}</div>
+            <div className="muted text-[11px] leading-tight tabular-nums">{r.value} / {r.max} {r.key === "sleep" ? "nights" : r.unit}</div>
+          </div>
+        ))}
+      </div>
+      {races.length > 0 && <p className="muted text-center text-xs">{races.map((r) => `${r.daysToGo} days to ${short(r.name)}`).join(" · ")}</p>}
+    </section>
+  );
+}
