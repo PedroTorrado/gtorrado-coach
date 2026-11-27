@@ -3,6 +3,7 @@ import type { Prediction } from "@/lib/predict";
 import type { RunningDash } from "@/lib/dash/running";
 import { addDays } from "@/lib/dates";
 import { CoachReviewBlock } from "./day";
+import { Fold } from "./fold";
 import { clock, hmsClock, perKm } from "./dash";
 
 const pace = (s: number) => { const p = Math.round(s); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}`; };
@@ -61,12 +62,10 @@ export function LeversCard({ p, updated }: { p: Prediction; updated: string | nu
     l.kind === "risk" && l.secs >= 20 ? { text: `${mins(l.secs)} at stake`, cls: "text-accent" }
     : l.kind === "gain" && l.secs >= 20 ? { text: `up to ${mins(l.secs)} off`, cls: "text-warn" }
     : { text: "on track", cls: "text-good" };
+  const top = [...p.levers].filter((l) => l.secs >= 20).sort((a, b) => b.secs - a.secs)[0];
   return (
-    <section className="card space-y-3">
-      <div>
-        <h2>What moves it</h2>
-        <p className="muted mt-0.5 text-xs">{updated ? `Updated after your last run: ${updated}.` : "Updated after every run."}</p>
-      </div>
+    <Fold title="What moves it" preview={top ? `${top.label}: ${tag(top).text}` : "Everything you control is on track"}>
+      <p className="muted text-xs">{updated ? `Updated after your last run: ${updated}.` : "Updated after every run."}</p>
       <ul className="space-y-3">
         {p.levers.map((l) => { const t = tag(l); return (
           <li key={l.key} className="space-y-0.5">
@@ -80,7 +79,7 @@ export function LeversCard({ p, updated }: { p: Prediction; updated: string | nu
         ); })}
       </ul>
       <p className="muted text-xs leading-relaxed">&quot;Up to&quot; is time still on the table if that lever were at its best. &quot;At stake&quot; is time the forecast already counts on.</p>
-    </section>
+    </Fold>
   );
 }
 
@@ -90,11 +89,8 @@ export function CascaisCard({ p, daysToGo }: { p: Prediction; daysToGo: number |
   const half = 21.0975;
   const on = c.onDayMid <= c.target;
   return (
-    <section className="card space-y-3">
-      <div className="flex items-baseline justify-between">
-        <h2>{c.name}</h2>
-        <span className="muted text-xs">B race · {shortDay(c.date)}{daysToGo !== null ? ` · ${daysToGo} days` : ""}</span>
-      </div>
+    <Fold title={c.name} right={`B race · ${shortDay(c.date)}${daysToGo !== null ? ` · ${daysToGo} days` : ""}`}
+      preview={c.result ? `You ran ${hmsClock(c.result)}` : `Target ${hmsClock(c.target)} · forecast ${hmsClock(c.onDayMid)}`}>
       {c.result ? (
         <p className="text-sm">You ran <b className="tabular-nums">{hmsClock(c.result)}</b> ({perKm(c.result, half)}) against a target of {hmsClock(c.target)}.</p>
       ) : (
@@ -116,16 +112,15 @@ export function CascaisCard({ p, daysToGo }: { p: Prediction; daysToGo: number |
           </p>
         </>
       )}
-    </section>
+    </Fold>
   );
 }
 
 export function PacesCard({ p }: { p: Prediction }) {
   return (
-    <section className="card space-y-3">
+    <Fold title="Your paces today" preview={`Marathon ${pace(p.paces[1].range[0])}-${pace(p.paces[1].range[1])}/km · goal ${perKm(p.goal)}`}>
       <div>
-        <h2>Your paces today</h2>
-        <p className="muted mt-0.5 text-xs">From today&apos;s fitness ({p.fitnessToday.toFixed(1)}). Runna&apos;s targets come first; use these as a sense check.</p>
+        <p className="muted text-xs">From today&apos;s fitness ({p.fitnessToday.toFixed(1)}). Runna&apos;s targets come first; use these as a sense check.</p>
       </div>
       <ul className="divide-y divide-[var(--line)]">
         {p.paces.map((z) => (
@@ -139,7 +134,7 @@ export function PacesCard({ p }: { p: Prediction }) {
           <span className="text-accent font-medium tabular-nums">{perKm(p.goal)}</span>
         </li>
       </ul>
-    </section>
+    </Fold>
   );
 }
 
@@ -148,11 +143,7 @@ const dayShort = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("e
 
 export function WeekRunsCard({ d }: { d: RunningDash }) {
   return (
-    <section className="card space-y-3">
-      <div className="flex items-baseline justify-between">
-        <h2>Week {d.planWeek}</h2>
-        <span className="muted text-xs tabular-nums">{d.thisWeek.km} of {d.thisWeek.plannedKm} km · {d.thisWeek.done}/{d.thisWeek.planned} runs</span>
-      </div>
+    <Fold title={`Week ${d.planWeek}`} preview={`${d.thisWeek.km} of ${d.thisWeek.plannedKm} km · ${d.thisWeek.done} of ${d.thisWeek.planned} runs done${d.thisWeek.missed.length ? ` · ${d.thisWeek.missed.length} missed` : ""}`}>
       <ul className="space-y-1.5">
         {d.week.map((r) => {
           const today = r.date === d.today;
@@ -169,24 +160,20 @@ export function WeekRunsCard({ d }: { d: RunningDash }) {
           );
         })}
       </ul>
-    </section>
+    </Fold>
   );
 }
 
 export function LastRunCard({ s, today }: { s: NonNullable<RunningDash["lastSession"]>; today: string }) {
   const when = s.date === today ? "Today" : dayShort(s.date);
   return (
-    <section className="card space-y-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2>Last session</h2>
-        <span className="muted shrink-0 text-xs">{when}</span>
-      </div>
+    <Fold title="Last session" right={when} preview={`${s.title}${s.review ? ` · ${s.review.headline}` : ""}`}>
       <div>
         <div className="font-semibold">{s.title}</div>
         {s.stats && <p className="muted text-xs tabular-nums">{s.stats}</p>}
       </div>
       {s.review ? <CoachReviewBlock r={s.review} /> : <p className="muted text-sm">No review for this one yet.</p>}
-    </section>
+    </Fold>
   );
 }
 
@@ -197,11 +184,7 @@ export function NextSessionCard({ d }: { d: RunningDash }) {
   const tips = d.notes.filter((n) => n.group === "next" && n.code !== "run-next-long" && n.code !== "run-next-quality");
   const segs = (k.segments ?? []).filter((s) => s.km !== undefined || s.minutes !== undefined);
   return (
-    <section className="card space-y-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2>Next key session</h2>
-        <span className="muted shrink-0 text-xs">{when}</span>
-      </div>
+    <Fold title="Next key session" right={when} preview={k.title}>
       <div className="font-semibold">{k.title}</div>
       {segs.length > 0 && (
         <ul className="space-y-1 rounded-xl bg-[var(--fill)] p-3 text-sm">
@@ -219,6 +202,6 @@ export function NextSessionCard({ d }: { d: RunningDash }) {
           {tips.map((t) => <li key={t.code} className="flex gap-2"><span className="bg-accent mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" />{((x) => x.charAt(0).toUpperCase() + x.slice(1))(t.text.replace(/^(To nail it|For it): /, ""))}</li>)}
         </ul>
       )}
-    </section>
+    </Fold>
   );
 }

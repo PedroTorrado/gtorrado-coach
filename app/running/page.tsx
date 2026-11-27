@@ -1,4 +1,4 @@
-import { CoachNotes, PredictionCard, Progress, Stat, Stats } from "@/components/dash";
+import { CoachNotes, PredictionCard, Progress, Stat } from "@/components/dash";
 import { CascaisCard, FitnessCard, LastRunCard, LeversCard, NextSessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
@@ -50,7 +50,8 @@ export default async function Running() {
       <WeekRunsCard d={d} />
       {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} />}
       <NextSessionCard d={d} />
-      <CoachNotes date={d.today} items={d.notes.filter((n) => n.group !== "last" && n.group !== "next")} tab="running" updated={updated} />
+      {(() => { const plan = d.notes.filter((n) => n.group !== "last" && n.group !== "next"); const flagged = plan.filter((n) => n.level === "watch" || n.level === "act").length;
+        return <CoachNotes date={d.today} items={plan} tab="running" updated={updated} fold={flagged ? `${flagged} to watch, ${plan.length - flagged} going well` : `${plan.length} notes, all going well`} />; })()}
 
       <h2 className="px-1 pt-3 text-[22px]">Race forecast</h2>
       {d.prediction && (
@@ -62,13 +63,13 @@ export default async function Running() {
         </>
       )}
 
-      <Stats>
-        <Stat label="Plan runs done" value={adherence !== null ? `${adherence}%` : "–"} sub={`${d.adherence.done} of ${d.adherence.due} so far`}
+      <section className="grid grid-cols-3 gap-2">
+        <Stat label="Runs done" value={adherence !== null ? `${adherence}%` : "–"} sub={`${d.adherence.done} of ${d.adherence.due}`}
           tone={adherence === null ? undefined : adherence >= 90 ? "good" : "warn"} />
-        <Stat label="Longest run" value={`${d.longest4w} km`} sub="last 4 weeks" />
+        <Stat label="Longest run" value={`${d.longest4w} km`} sub="last 4 wks" />
         <Stat label="VO2 max" value={vo2.length ? `${vo2[vo2.length - 1].toFixed(0)}` : "–"}
-          sub={vo2.length > 1 ? `${vo2[vo2.length - 1] - vo2[0] >= 0 ? "+" : ""}${(vo2[vo2.length - 1] - vo2[0]).toFixed(1)} in 12 weeks` : "Garmin estimate"} />
-      </Stats>
+          sub={vo2.length > 1 ? `${vo2[vo2.length - 1] - vo2[0] >= 0 ? "+" : ""}${(vo2[vo2.length - 1] - vo2[0]).toFixed(1)} in 12 wks` : "Garmin"} />
+      </section>
 
     </div>
   );

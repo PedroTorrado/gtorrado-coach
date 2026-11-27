@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Insight } from "@/lib/insights";
 import { repliesFor } from "@/lib/replies";
 import { NoteItem, type ReplyView } from "./notes";
+import { Fold } from "./fold";
 
 export type Tone = "good" | "warn" | "bad" | undefined;
 const toneClass = (t: Tone) => (t === "good" ? "text-good" : t === "warn" ? "text-warn" : t === "bad" ? "text-bad" : "");
@@ -28,17 +29,13 @@ const GROUPS = [
   { key: "next", label: "Coming up" },
 ] as const;
 
-export async function CoachNotes({ items, tab, updated, date, replies, title = "Coach notes", askLink = true }: {
+export async function CoachNotes({ items, tab, updated, date, replies, title = "Coach notes", askLink = true, fold }: {
   items: Insight[]; tab: string; updated?: string | null; date: string;
-  replies?: Record<string, ReplyView[]>; title?: string; askLink?: boolean;
+  replies?: Record<string, ReplyView[]>; title?: string; askLink?: boolean; fold?: string;
 }) {
   const r: Record<string, ReplyView[]> = replies ?? await repliesFor([date]);
-  return (
-    <section className="card space-y-2">
-      <div className="flex items-baseline justify-between">
-        <h2 className="font-semibold">{title}</h2>
-        {updated && <span className="muted text-xs">updated {updated}</span>}
-      </div>
+  const body = (
+    <>
       {items.length && items.some((i) => i.group) ? (
         <div className="space-y-4">
           {GROUPS.filter((g) => items.some((i) => i.group === g.key)).map((g) => (
@@ -56,6 +53,16 @@ export async function CoachNotes({ items, tab, updated, date, replies, title = "
         </ul>
       ) : <p className="muted text-sm">Nothing to flag yet. Notes appear here as data comes in.</p>}
       {askLink && <Link href={`/coach?tab=${tab}`} className="text-accent text-sm font-medium">Ask about this →</Link>}
+    </>
+  );
+  if (fold !== undefined) return <Fold title={title} right={updated ? `updated ${updated}` : undefined} preview={fold}>{body}</Fold>;
+  return (
+    <section className="card space-y-2">
+      <div className="flex items-baseline justify-between">
+        <h2 className="font-semibold">{title}</h2>
+        {updated && <span className="muted text-xs">updated {updated}</span>}
+      </div>
+      {body}
     </section>
   );
 }
