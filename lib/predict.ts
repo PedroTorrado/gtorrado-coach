@@ -147,9 +147,9 @@ export function predictMarathon(input: PredictInput): Prediction | null {
   const lastQ = [...ws].sort((a, b) => b.w.date.localeCompare(a.w.date))[0]?.w;
   const levers: Prediction["levers"] = [
     { key: "consistency", label: "Consistency", kind: "gain", value: `${Math.round(adh * 100)}% of plan runs done in the last 4 weeks`, secs: saves(1, adh),
-      how: "Every run in the plan, especially the key sessions and the long run." },
+      how: "The share of Runna runs you complete. Missing runs is the biggest thing that slows the estimate." },
     { key: "long", label: "Long runs", kind: "risk", value: `longest so far ${Math.round(x.longestKm)} km; the plan builds to ${Math.round(peakLong)} km`, secs: longRisk,
-      how: `The forecast assumes you reach ${Math.round(peakLong)} km. Stopping at ${Math.round(x.longestKm)} km would cost this much.` },
+      how: `The estimate assumes you complete the long runs up to ${Math.round(peakLong)} km. If they stopped at today's ${Math.round(x.longestKm)} km, London would be this much slower.` },
     { key: "quality", label: "Quality sessions", kind: strained ? "gain" : "ok", value: ws.length ? `${ws.length} in 6 weeks${lastQ ? `, last: ${lastQ.title} at ${paceStr(lastQ.pace)}/km` : ""}${strained ? `; ${strained} run mostly in zone 5` : ""}` : "none with laps yet", secs: qualityGain,
       how: strained ? "Run the reps on pace and under control, not flat out: a session mostly in zone 5 counts for less." : "Reps on pace and under control. These count for 40% of your fitness score." },
     { key: "sleep", label: "Sleep", kind: sleepF < 1 ? "gain" : "ok", value: x.sleepH ? `${x.sleepH.toFixed(1)} h a night over 2 weeks` : "no data", secs: saves(1, sleepF),

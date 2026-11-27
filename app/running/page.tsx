@@ -1,10 +1,11 @@
 import { CoachNotes, PredictionCard, Progress, Stat } from "@/components/dash";
-import { CascaisCard, FitnessCard, LastRunCard, LeversCard, NextSessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
+import { CascaisCard, FitnessCard, LastRunCard, LeversCard, SessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
 import { lastSyncLabel } from "@/lib/dash/updated";
 import { syncCalendars } from "@/lib/calendar-sync";
 import { getSetting } from "@/lib/settings";
+import { repliesFor } from "@/lib/replies";
 
 /** True when the latest run (London local time) started after the last calendar sync, and that sync is over 10 minutes old. */
 async function calendarBehind(runStartLocal: string | null): Promise<boolean> {
@@ -19,13 +20,15 @@ import { weekdayShort } from "@/lib/weeks";
 
 export const dynamic = "force-dynamic";
 
-export default async function Running() {
+export default async function Running({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
+  const { open } = await searchParams;
   let [d, updated] = await Promise.all([getRunning(), lastSyncLabel()]);
   // A run newer than the last Runna calendar sync: pull the calendar now (laps, completed flags) so the levers reflect it.
   if (await calendarBehind(d.lastRun?.start_local ?? null)) {
     const synced = await Promise.race([syncCalendars().then(() => true).catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 8000))]);
     if (synced) d = await getRunning();
   }
+  const reviewReplies = d.lastSession ? ((await repliesFor([d.lastSession.date]))[`${d.lastSession.date}|session-review`] ?? []).map((r) => ({ reply: r.reply, response: r.response, resolved: r.resolved })) : [];
   const lastRunLabel = d.lastRun ? `${weekdayShort((d.lastRun.start_local ?? "").slice(0, 10))} ${(d.lastRun.name ?? "run").split(" - ").pop()}` : null;
   const adherence = d.adherence.due ? Math.round((d.adherence.done / d.adherence.due) * 100) : null;
   const vo2 = d.vo2.map((v) => v.value).filter((v): v is number => v !== null);
@@ -48,8 +51,16 @@ export default async function Running() {
       </section>
 
       <WeekRunsCard d={d} />
-      {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} />}
-      <NextSessionCard d={d} />
+      {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} replies={reviewReplies} />}
+      {(() => {
+        const todayRun = d.todayRun && !d.week.some((w) => w.date === d.today && w.done) ? d.todayRun : null;
+        return (
+          <>
+            {todayRun && <SessionCard d={d} k={todayRun} title="Today's session" id="session" open={open === "session"} />}
+            {d.nextKey && d.nextKey.date !== todayRun?.date && <SessionCard d={d} k={d.nextKey} title="Next key session" id={todayRun ? undefined : "session"} open={!todayRun && open === "session"} />}
+          </>
+        );
+      })()}
       {(() => { const plan = d.notes.filter((n) => n.group !== "last" && n.group !== "next"); const flagged = plan.filter((n) => n.level === "watch" || n.level === "act").length;
         return <CoachNotes date={d.today} items={plan} tab="running" updated={updated} fold={flagged ? `${flagged} to watch, ${plan.length - flagged} going well` : `${plan.length} notes, all going well`} />; })()}
 

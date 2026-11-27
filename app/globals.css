@@ -74,6 +74,11 @@ button, a { transition: transform .2s var(--ease), opacity .2s var(--ease), back
 button:active:not(:disabled), a:active { transform: scale(0.96); opacity: .8; transition-duration: .08s; }
 .tab-bar { background: color-mix(in srgb, var(--bg) 80%, transparent); border-top: 0.5px solid var(--line); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
 .tab-bar a[aria-current="page"] svg { animation: tab-pop .35s var(--spring); }
+.tab-link { transition: transform .15s var(--ease), color .15s var(--ease); -webkit-tap-highlight-color: transparent; }
+.tab-link:active { transform: scale(.88); }
+.skeleton { background: linear-gradient(90deg, var(--card) 0%, color-mix(in srgb, var(--card) 70%, var(--bg)) 50%, var(--card) 100%); background-size: 200% 100%; animation: shimmer 1.2s ease-in-out infinite; border-radius: 22px; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } .tab-link:active { transform: none; } }
 a.fixed.rounded-full { box-shadow: 0 8px 24px color-mix(in srgb, var(--color-accent) 30%, transparent); }
 
 /* Light-touch motion: content drifts up softly as a page opens, one block after another. */

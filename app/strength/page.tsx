@@ -1,7 +1,7 @@
 import { CoachNotes, Stat, Stats } from "@/components/dash";
 import { getStrength } from "@/lib/dash/strength";
 import { lastSyncLabel } from "@/lib/dash/updated";
-import { BadgeCase, StreakChip } from "@/components/game";
+import { StreakChip } from "@/components/game";
 import { getGame } from "@/lib/game";
 import { shortDate } from "@/lib/weeks";
 import { getStrengthPlan } from "@/lib/strength-plan";
@@ -37,7 +37,6 @@ export default async function Strength() {
         })}
       </Stats>
 
-      {game && <BadgeCase badges={game.badges.filter((b) => ["iron"].includes(b.key))} />}
     </div>
   );
 }

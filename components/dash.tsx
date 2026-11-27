@@ -238,22 +238,49 @@ export function PredictionCard({ p, compact = false, deep = false, children }: {
         <div className="muted text-[11px] tabular-nums">{perKm(t)}</div>
       </div>
     );
+    const min = Math.min(p.end[0], p.goal) - 600, max = Math.max(p.now[1], p.end[1]) + 300;
+    const x = (s: number) => `${((s - min) / (max - min)) * 100}%`;
+    const band = (r: [number, number], cls: string) => <div className={`absolute top-0 h-full rounded-full ${cls}`} style={{ left: x(r[0]), width: `calc(${x(r[1])} - ${x(r[0])})` }} />;
     return (
-      <Link href="/running" className="card block space-y-3">
-        <div className="flex items-baseline justify-between">
-          <h2>Marathon estimate</h2>
-          <span className="muted text-lg leading-none" aria-hidden>›</span>
+      <details className="card group">
+        <summary className="block cursor-pointer list-none space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2>Marathon estimate</h2>
+            <span className="muted text-lg leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <Col label="Now" t={p.nowMid} />
+            <Col label="After the plan" t={p.endMid} accent />
+            <Col label="Goal" t={p.goal} />
+          </div>
+          <p className="muted text-xs">
+            {p.endMid <= p.goal ? `On track for sub-${clock(p.goal)}.` : p.end[0] <= p.goal ? `Sub-${clock(p.goal)} is within reach.` : `Sub-${clock(p.goal)} is a stretch on current form.`}
+            {p.checkpoint && !p.checkpoint.result ? ` Cascais checkpoint: ${hmsClock(p.checkpoint.target)}.` : ""}
+          </p>
+        </summary>
+        <div className="mt-4 space-y-3">
+          <div className="space-y-1.5">
+            <div className="relative h-2.5 rounded-full bg-[var(--track)]">
+              {band(p.now, "bg-[var(--muted)] opacity-50")}
+              {band(p.end, "bg-accent")}
+              <div className="absolute -top-1 h-4.5 w-0.5 rounded bg-[var(--ink)]" style={{ left: x(p.goal) }} />
+            </div>
+            <div className="muted relative h-4 text-[11px] tabular-nums">
+              <span className="absolute left-0">{clock(min)}</span>
+              <span className="absolute -translate-x-1/2 font-medium text-[var(--ink)]" style={{ left: x(p.goal) }}>{clock(p.goal)}</span>
+              <span className="absolute right-0">{clock(max)}</span>
+            </div>
+          </div>
+          <p className="text-sm leading-relaxed">
+            Now: {clock(p.now[0])}-{clock(p.now[1])}. After the plan: {clock(p.end[0])}-{clock(p.end[1])}.{" "}
+            {p.endMid <= p.goal ? "Keep doing the plan and the goal is there." : "Consistency and the long runs are what pull the range under the goal."}
+          </p>
+          {p.checkpoint && !p.checkpoint.result && (
+            <p className="text-sm leading-relaxed">Cascais on 7 Feb: <b className="tabular-nums">{hmsClock(p.checkpoint.target)}</b> ({perKm(p.checkpoint.target, 21.0975)}) or faster keeps sub-{clock(p.goal)} on track.</p>
+          )}
+          <Link href="/running" className="text-accent inline-block text-sm font-medium">Full breakdown in Running →</Link>
         </div>
-        <div className="grid grid-cols-3 gap-2">
-          <Col label="Now" t={p.nowMid} />
-          <Col label="After the plan" t={p.endMid} accent />
-          <Col label="Goal" t={p.goal} />
-        </div>
-        <p className="muted text-xs">
-          {p.endMid <= p.goal ? `On track for sub-${clock(p.goal)}.` : p.end[0] <= p.goal ? `Sub-${clock(p.goal)} is within reach.` : `Sub-${clock(p.goal)} is a stretch on current form.`}
-          {p.checkpoint && !p.checkpoint.result ? ` Cascais checkpoint: ${hmsClock(p.checkpoint.target)}.` : ""}
-        </p>
-      </Link>
+      </details>
     );
   }
   const min = Math.min(p.end[0], p.goal) - 600, max = Math.max(p.now[1], p.end[1]) + 300;

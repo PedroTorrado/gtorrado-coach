@@ -4,6 +4,7 @@ import type { RunningDash } from "@/lib/dash/running";
 import { addDays } from "@/lib/dates";
 import { CoachReviewBlock } from "./day";
 import { Fold } from "./fold";
+import { NoteItem, type ReplyView } from "./notes";
 import { clock, hmsClock, perKm } from "./dash";
 
 const pace = (s: number) => { const p = Math.round(s); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}`; };
@@ -59,8 +60,8 @@ export function FitnessCard({ p, inline = false }: { p: Prediction; inline?: boo
 
 export function LeversCard({ p, updated }: { p: Prediction; updated: string | null }) {
   const tag = (l: Prediction["levers"][number]) =>
-    l.kind === "risk" && l.secs >= 20 ? { text: `${mins(l.secs)} at stake`, cls: "text-accent" }
-    : l.kind === "gain" && l.secs >= 20 ? { text: `up to ${mins(l.secs)} off`, cls: "text-warn" }
+    l.kind === "risk" && l.secs >= 20 ? { text: `worth ${mins(l.secs)}`, cls: "text-accent" }
+    : l.kind === "gain" && l.secs >= 20 ? { text: `could save ${mins(l.secs)}`, cls: "text-warn" }
     : { text: "on track", cls: "text-good" };
   const top = [...p.levers].filter((l) => l.secs >= 20).sort((a, b) => b.secs - a.secs)[0];
   return (
@@ -78,7 +79,11 @@ export function LeversCard({ p, updated }: { p: Prediction; updated: string | nu
           </li>
         ); })}
       </ul>
-      <p className="muted text-xs leading-relaxed">&quot;Up to&quot; is time still on the table if that lever were at its best. &quot;At stake&quot; is time the forecast already counts on.</p>
+      <div className="muted space-y-1 rounded-xl bg-[var(--fill)] p-3 text-xs leading-relaxed">
+        <p><b>Could save</b>: how much faster your London estimate would be if this were perfect from now on. For example, 100% of plan runs instead of 75%.</p>
+        <p><b>Worth</b>: time the estimate already assumes you&apos;ll gain by doing it. Skip it and the estimate gets this much slower.</p>
+        <p><b>On track</b>: nothing left to gain here. Keep it up.</p>
+      </div>
     </Fold>
   );
 }
@@ -164,7 +169,7 @@ export function WeekRunsCard({ d }: { d: RunningDash }) {
   );
 }
 
-export function LastRunCard({ s, today }: { s: NonNullable<RunningDash["lastSession"]>; today: string }) {
+export function LastRunCard({ s, today, replies = [] }: { s: NonNullable<RunningDash["lastSession"]>; today: string; replies?: ReplyView[] }) {
   const when = s.date === today ? "Today" : dayShort(s.date);
   return (
     <Fold title="Last session" right={when} preview={`${s.title}${s.review ? ` · ${s.review.headline}` : ""}`}>
@@ -173,18 +178,41 @@ export function LastRunCard({ s, today }: { s: NonNullable<RunningDash["lastSess
         {s.stats && <p className="muted text-xs tabular-nums">{s.stats}</p>}
       </div>
       {s.review ? <CoachReviewBlock r={s.review} /> : <p className="muted text-sm">No review for this one yet.</p>}
+      <div className="border-t border-[var(--line)] pt-3">
+        <ul><NoteItem date={s.date} replies={replies}
+          note={{ code: "session-review", level: "info", text: replies.length ? "Your comments on this session" : "Does this review match how it felt? Tell the coach: heat, fatigue, a niggle, a watch glitch…" }} /></ul>
+      </div>
     </Fold>
   );
 }
 
-export function NextSessionCard({ d }: { d: RunningDash }) {
-  const k = d.nextKey;
+/** What to focus on for a session, by type. */
+function sessionTips(kind: string, easyLimit: string | null | undefined, km: number | null): string[] {
+  if (kind === "long") return [
+    "Conversational the whole way: you should be able to talk in full sentences.",
+    "A big-carb day before, breakfast 2-3 h before, then 60-90 g carbs an hour from about 45 min. Practise the gels you'll use at Cascais.",
+    "Even or slightly faster second half. Don't chase pace in the first 10 km.",
+  ];
+  if (["tempo", "intervals", "race"].includes(kind)) return [
+    "A full warm-up: the easy kilometres first, then a few strides.",
+    "Hit the target paces, don't beat them. Faster than planned costs you the next session.",
+    "Even reps are the skill: the last one should look like the first.",
+    "Sleep 7 h+ the night before and carbs at dinner.",
+  ];
+  return [
+    `Truly easy${easyLimit ? `: no faster than ${easyLimit}/km` : ""}, heart rate in zone 2. If in doubt, slower.`,
+    "Easy days are what let the key sessions land. Nothing to prove today.",
+    km && km >= 10 ? "Take water if it's warm. No fuel needed at this length." : "Keep it relaxed and short of breath only on hills.",
+  ];
+}
+
+export function SessionCard({ d, k, title, open = false, id }: { d: RunningDash; k: RunningDash["nextKey"]; title: string; open?: boolean; id?: string }) {
   if (!k) return null;
   const when = k.date === d.today ? "Today" : k.date === addDay(d.today) ? "Tomorrow" : `${dayShort(k.date)} ${shortDay(k.date)}`;
-  const tips = d.notes.filter((n) => n.group === "next" && n.code !== "run-next-long" && n.code !== "run-next-quality");
+  const tips = sessionTips(k.kind, k.easyPaceLimit, k.distanceKm);
   const segs = (k.segments ?? []).filter((s) => s.km !== undefined || s.minutes !== undefined);
   return (
-    <Fold title="Next key session" right={when} preview={k.title}>
+    <Fold id={id} open={open} title={title} right={when} preview={`${k.title} · tap for the tips`}>
       <div className="font-semibold">{k.title}</div>
       {segs.length > 0 && (
         <ul className="space-y-1 rounded-xl bg-[var(--fill)] p-3 text-sm">
@@ -196,10 +224,10 @@ export function NextSessionCard({ d }: { d: RunningDash }) {
           ))}
         </ul>
       )}
-      {k.easyPaceLimit && <p className="muted text-xs">Easy parts: no faster than {k.easyPaceLimit}/km.</p>}
+      {k.easyPaceLimit && k.kind !== "easy" && <p className="muted text-xs">Easy parts: no faster than {k.easyPaceLimit}/km.</p>}
       {tips.length > 0 && (
         <ul className="space-y-1.5 text-sm leading-relaxed">
-          {tips.map((t) => <li key={t.code} className="flex gap-2"><span className="bg-accent mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" />{((x) => x.charAt(0).toUpperCase() + x.slice(1))(t.text.replace(/^(To nail it|For it): /, ""))}</li>)}
+          {tips.map((t) => <li key={t} className="flex gap-2"><span className="bg-accent mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full" />{t}</li>)}
         </ul>
       )}
     </Fold>
