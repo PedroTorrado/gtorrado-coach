@@ -276,7 +276,9 @@ export function SessionCard({ d, k, title, open = false, id }: { d: RunningDash;
   if (!k) return null;
   const when = k.date === d.today ? "Today" : k.date === addDay(d.today) ? "Tomorrow" : `${dayShort(k.date)} ${shortDay(k.date)}`;
   const tips = sessionTips(k.kind, k.easyPaceLimit, k.distanceKm);
-  const segs = (k.segments ?? []).filter((s) => s.km !== undefined || s.minutes !== undefined);
+  const all = (k.segments ?? []).filter((s) => s.km !== undefined || s.minutes !== undefined);
+  // A single block with no pace ("23 km easy") only repeats the title: show the breakdown only when it adds something.
+  const segs = all.length > 1 || all.some((s) => s.pace || s.reps) ? all : [];
   return (
     <Fold id={id} open={open} title={title} right={when} preview={`${k.title} · tap for the tips`}>
       <div className="font-semibold">{k.title}</div>

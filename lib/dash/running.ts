@@ -3,6 +3,7 @@ import { predictMarathon, vdotFrom, type Prediction, type Workout } from "../pre
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
+import { commentsFor } from "../replies";
 import { getRaces, mergeRaces, tuneUp, type Race, type TuneUp } from "../races";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
@@ -106,7 +107,7 @@ export function recentWorkouts(today: string, plan: PlannedRun[], runs: Activity
 }
 
 /** Pure: everything the page shows, from activities, the Runna plan and daily summaries. Tested without a database. */
-export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }, races: Race[] = mergeRaces(today, [])): RunningDash {
+export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }, races: Race[] = mergeRaces(today, []), comments: Record<string, string[]> = {}): RunningDash {
   const runs = acts.filter(isRun);
   const weekStarts = lastWeeks(today, 12);
   const weeks: RunWeek[] = weekStarts.map((start) => {
@@ -169,7 +170,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
       const planned = p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null;
       const stats = [a.distance_km ? `${round1(a.distance_km)} km` : null, a.avg_pace ? a.avg_pace.replace("/km", "") + "/km" : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
       return { date: day(a), title: (p?.title ?? (a.name ?? "Run").split(" - ").pop()!), stats,
-        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === day(a)) ?? null, plan.filter((q) => q.date > day(a)).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null }))) };
+        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === day(a)) ?? null, plan.filter((q) => q.date > day(a)).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null })), comments[day(a)] ?? []) };
     })(),
   };
   const london = RACES.find((r) => r.name.includes("London"));
@@ -312,10 +313,11 @@ export async function getRunning(today = londonDate()): Promise<RunningDash> {
     daySummaries(from, today).catch(() => [] as DaySummary[]),
     getRaces(today),
   ]);
+  const comments = await commentsFor(Array.from({ length: 8 }, (_, i) => addDays(today, -i)));
   const [peak] = await db().select({ km: sql<number | null>`max(${schema.runnaSessions.distanceKm})` }).from(schema.runnaSessions)
     .where(and(gte(schema.runnaSessions.date, today), eq(schema.runnaSessions.kind, "long")));
   const weeksAhead = await db().select({ wk: sql<string>`date_trunc('week', ${schema.runnaSessions.date}::date)`, km: sql<number>`sum(${schema.runnaSessions.distanceKm})` })
     .from(schema.runnaSessions).where(gte(schema.runnaSessions.date, today)).groupBy(sql`1`);
   const peakWeekKm = Math.max(0, ...weeksAhead.map((w) => Number(w.km) || 0)) || null;
-  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm }, races);
+  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm }, races, comments);
 }

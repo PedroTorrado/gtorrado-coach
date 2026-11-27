@@ -10,6 +10,7 @@ import { activities, daySummaries, type ActivitySummary, type DaySummary } from 
 import { byPriority, type Insight } from "./insights";
 import { isQuality, repReview } from "./runna";
 import { coachReview, type CoachReview } from "./session-review";
+import { commentsFor } from "./replies";
 import type { RunnaSegment } from "@/db/schema";
 import { SUPPLEMENTS, takenOn } from "./supplements";
 import { KEY_LIFTS, topSet } from "./dash/strength";
@@ -135,7 +136,7 @@ export function dayNotes(date: string, day: DaySummary | null, prior: DaySummary
   return byPriority(out);
 }
 
-export function buildDayReview(date: string, acts: ActivitySummary[], plan: Planned[], days: DaySummary[], supplementsTaken: string[], today: string, upcoming: Planned[] = []): DayReview {
+export function buildDayReview(date: string, acts: ActivitySummary[], plan: Planned[], days: DaySummary[], supplementsTaken: string[], today: string, upcoming: Planned[] = [], comments: string[] = []): DayReview {
   const dayActs = acts.filter((a) => (a.start_local ?? "").startsWith(date)).sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? ""));
   const dayPlan = plan.filter((p) => p.date === date);
   const usedPlans = new Set<Planned>();
@@ -146,7 +147,7 @@ export function buildDayReview(date: string, acts: ActivitySummary[], plan: Plan
       ? [a.distance_km ? `${a.distance_km.toFixed(1)} km` : null, a.avg_pace, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ")
       : [a.duration_min ? `${Math.round(a.duration_min)} min` : null, a.sets ? `${a.sets} sets` : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
     return { id: a.id, title: p?.title ?? a.name ?? a.type ?? "Workout", type: a.type ?? "", time: a.start_local?.slice(11, 16) ?? null, stats, notes: byPriority(workoutNotes(a, p, date)),
-      review: isRun(a) ? coachReview(a, p, runKind(a, p), days.find((d) => d.date === date) ?? null, upcoming.filter((u) => u.date > date)) : null };
+      review: isRun(a) ? coachReview(a, p, runKind(a, p), days.find((d) => d.date === date) ?? null, upcoming.filter((u) => u.date > date), comments) : null };
   });
   const missed = date < today ? dayPlan.filter((p) => !usedPlans.has(p)) : [];
   const day = days.find((d) => d.date === date) ?? null;
@@ -163,11 +164,12 @@ export async function getDayReviews(today = londonDate()): Promise<{ today: DayR
     daySummaries(addDays(today, -30), today).catch(() => [] as DaySummary[]),
     takenOn([y, today]),
   ]);
+  const comments = await commentsFor([y, today]);
   const all = plan.filter((p) => !["stretch", "strength"].includes(p.kind));
   const runPlan = all.filter((p) => p.date <= today), upcoming = all.filter((p) => p.date > y);
   return {
-    today: buildDayReview(today, acts, runPlan, days, taken[today] ?? [], today, upcoming),
-    yesterday: buildDayReview(y, acts, runPlan, days, taken[y] ?? [], today, upcoming),
+    today: buildDayReview(today, acts, runPlan, days, taken[today] ?? [], today, upcoming, comments[today] ?? []),
+    yesterday: buildDayReview(y, acts, runPlan, days, taken[y] ?? [], today, upcoming, comments[y] ?? []),
   };
 }
 
