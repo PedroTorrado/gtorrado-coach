@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Insight } from "@/lib/insights";
 
 export type ReplyView = { reply: string; response: string | null; resolved: boolean };
@@ -19,18 +19,20 @@ export function NoteItem({ note, date, replies }: { note: Insight; date: string;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<ReplyView[]>([]);
+  const sending = useRef(false); // a second tap before the first send finishes does nothing
   // Once the page refreshes, the server copy of a reply arrives; drop the local copy so it isn't shown twice.
-  const all = [...local.filter((l) => !replies.some((r) => r.reply === l.reply)), ...replies];
+  const all = [...local.filter((l) => !replies.some((r) => r.reply.trim() === l.reply.trim())), ...replies];
   const resolved = all[0]?.resolved ?? false;
 
   async function send() {
-    if (!text.trim()) return;
+    if (!text.trim() || sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       const r = await fetch("/api/notes/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date, code: note.code, note: note.text, reply: text }) });
       const d = await r.json();
-      if (r.ok) { setLocal([{ reply: text, response: d.response, resolved: d.resolved }, ...local]); setText(""); setOpen(false); router.refresh(); }
-    } finally { setBusy(false); }
+      if (r.ok) { setLocal([{ reply: text.trim(), response: d.response, resolved: d.resolved }, ...local]); setText(""); setOpen(false); router.refresh(); }
+    } finally { setBusy(false); sending.current = false; }
   }
 
   return (

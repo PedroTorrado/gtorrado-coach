@@ -21,8 +21,28 @@ function lapsFor(plan: Planned | null, km: number, target: string) {
   return laps.filter((l) => Math.abs(l.km - km) / km <= 0.06).slice(0, n).map((l) => sec(l.pace)!).filter(Boolean);
 }
 
-export function coachReview(a: ActivitySummary, plan: Planned | null, kind: string, day: DaySummary | null, upcoming: Planned[]): CoachReview | null {
+/** What GT told the coach about a day, read from their comments: things that push heart rate up at the same pace. */
+export function contextFrom(comments: string[]) {
+  const t = comments.join(" ");
+  const kg = t.match(/(\d+(?:[.,]\d+)?)(?:\s*(?:-|\/|to)\s*(\d+(?:[.,]\d+)?))?\s*kg/i);
+  return {
+    backpack: /back ?pack|rucksack|\bbag\b|commut/i.test(t),
+    backpackKg: kg ? (kg[2] ? `${kg[1]}-${kg[2]}` : kg[1]) : null,
+    hills: /hill|elevation|climb|incline|uphill/i.test(t),
+  };
+}
+
+/** Pure: how hilly a run was, from Garmin's climb per km. */
+export function hilliness(a: ActivitySummary): { gain: number; perKm: number; flat: boolean } | null {
+  const gain = num(a.elevation_gain_m), km = num(a.distance_km);
+  if (gain === null || !km) return null;
+  const perKm = gain / km;
+  return { gain: Math.round(gain), perKm: Math.round(perKm), flat: perKm < 10 };
+}
+
+export function coachReview(a: ActivitySummary, plan: Planned | null, kind: string, day: DaySummary | null, upcoming: Planned[], comments: string[] = []): CoachReview | null {
   if (!/running/.test(a.type ?? "")) return null;
+  const ctx = contextFrom(comments), hills = hilliness(a);
   const went: string[] = [], work: string[] = [], next: string[] = [];
   const z = (a.hr_zones ?? {}) as Record<string, number>;
   const zmin = [z.z1_min ?? 0, z.z2_min ?? 0, z.z3_min ?? 0, z.z4_min ?? 0, z.z5_min ?? 0];
@@ -78,7 +98,16 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
     const easyShare = (zmin[0] + zmin[1]) / ztot;
     const limit = sec(plan?.easyPaceLimit), p = sec(a.avg_pace);
     if (easyShare >= 0.7) { headline = "A proper easy run. Exactly what was asked."; went.push(`${Math.round(easyShare * 100)}% in zones 1-2${a.avg_hr ? `, average HR ${Math.round(a.avg_hr)}` : ""}. Easy days done easy are what let the hard days be hard.`); }
-    else { headline = "This one drifted harder than an easy run should be."; work.push(`${Math.round((1 - easyShare) * 100)}% of the time was in zone 3 or above${a.avg_hr ? ` (average HR ${Math.round(a.avg_hr)})` : ""}. Slow down until the HR settles in zone 2, even if the pace looks slow: that's where the aerobic engine is built.`); }
+    else if (ctx.backpack) {
+      // GT said they ran it as a commute with a backpack: extra load lifts HR at the same pace, so the drift isn't a pacing error.
+      headline = "An easy commute run, with a backpack on.";
+      went.push(`${Math.round(easyShare * 100)}% in zones 1-2${a.avg_hr ? `, average HR ${Math.round(a.avg_hr)}` : ""}, carrying ${ctx.backpackKg ? `a ${ctx.backpackKg} kg` : "a"} backpack. Extra weight adds roughly 5-10 bpm at the same pace, so allowing for it this was an easy run.`);
+      if (hills) went.push(hills.flat
+        ? `On the route: Garmin logged ${hills.gain} m of climbing over ${a.distance_km?.toFixed(1)} km (about ${hills.perKm} m per km). That's gentle, too little to move heart rate much, so the backpack is the main reason for the higher HR.`
+        : `On the route: Garmin logged ${hills.gain} m of climbing over ${a.distance_km?.toFixed(1)} km (about ${hills.perKm} m per km). That's hilly enough to lift heart rate on its own.`);
+      work.push("On backpack commutes, run by feel and keep HR under about 140 rather than chasing zone 2. Do the zone 2 work on your runs without the bag.");
+    }
+    else { headline = "This one drifted harder than an easy run should be."; if (ctx.hills && hills) went.push(`On the route: Garmin logged ${hills.gain} m of climbing over ${a.distance_km?.toFixed(1)} km (about ${hills.perKm} m per km), ${hills.flat ? "which is gentle and doesn't explain much of the HR" : "which is hilly enough to lift heart rate"}.`); work.push(`${Math.round((1 - easyShare) * 100)}% of the time was in zone 3 or above${a.avg_hr ? ` (average HR ${Math.round(a.avg_hr)})` : ""}. Slow down until the HR settles in zone 2, even if the pace looks slow: that's where the aerobic engine is built.`); }
     if (limit && p && p < limit) work.push(`Average ${a.avg_pace} was quicker than the ${plan!.easyPaceLimit} easy limit.`);
   }
 
@@ -86,7 +115,7 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
   if (sleep !== null || hrv || ready !== null) {
     const ok = (sleep === null || sleep >= 7) && (!hrv || hrv === "balanced") && (ready === null || ready >= 60);
     const facts = [sleep !== null ? `${sleep.toFixed(1)} h sleep` : null, hrv ? `HRV ${hrv}` : null, ready !== null ? `readiness ${ready}` : null].filter(Boolean).join(", ");
-    (ok ? went : work).push(ok ? `You came in recovered (${facts}), and it showed.` : `You started the day under-recovered (${facts}). Good that it got done; on days like this it's fine to run the reps at the slow end of the range.`);
+    (ok ? went : work).push(ok ? `You came in recovered (${facts}), and it showed.` : `You started the day under-recovered (${facts}). Good that it got done; ${isQuality(kind) ? "on days like this it's fine to run the reps at the slow end of the range" : "on days like this keep the pace truly easy"}.`);
   }
 
   // What's next: recovery from this one, then the next key session.
