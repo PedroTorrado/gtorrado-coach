@@ -7,11 +7,13 @@ import { shortDate } from "@/lib/weeks";
 import { getStrengthPlan } from "@/lib/strength-plan";
 import { WeekPicker } from "@/components/strength-week";
 import { StrengthPlanner } from "@/components/strength-sheet";
+import { getStrengthCoach } from "@/lib/strength-coach";
+import { StrengthCoachCards } from "@/components/strength-coach";
 
 export const dynamic = "force-dynamic";
 
 export default async function Strength() {
-  const [d, updated, game, plan] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; })]);
+  const [d, updated, game, plan, coach] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null)]);
   const lift = (k: string) => d.lifts.find((l) => l.key === k)!;
   const top = (k: string) => { const p = lift(k).points; return p.length ? p[p.length - 1] : null; };
   return (
@@ -24,7 +26,9 @@ export default async function Strength() {
 
       {plan && <StrengthPlanner plan={plan} weekPicker={<WeekPicker today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
 
-      <CoachNotes date={d.today} items={d.notes} tab="strength" updated={updated} />
+      {coach && <StrengthCoachCards c={coach} />}
+
+      <CoachNotes fold="Consistency and what's coming up" date={d.today} items={d.notes} tab="strength" updated={updated} />
 
       <Stats>
         <Stat label="This week" value={`${d.thisWeek.done} of ${d.thisWeek.planned}`} sub="sessions done"

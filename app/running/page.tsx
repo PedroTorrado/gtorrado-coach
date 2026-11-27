@@ -1,5 +1,5 @@
 import { CoachNotes, PredictionCard, Progress, Stat } from "@/components/dash";
-import { CascaisCard, FitnessCard, LastRunCard, LeversCard, SessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
+import { CascaisCard, FitnessCard, LastRunCard, SessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
 import { GOAL_PACE, getRunning, PLAN_WEEKS } from "@/lib/dash/running";
 import { lastSyncLabel } from "@/lib/dash/updated";
@@ -68,7 +68,6 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       {d.prediction && (
         <>
           <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
-          <LeversCard p={d.prediction} updated={lastRunLabel} />
           <CascaisCard p={d.prediction} daysToGo={d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null} />
           <PacesCard p={d.prediction} />
         </>
