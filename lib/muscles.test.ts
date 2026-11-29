@@ -9,7 +9,7 @@ describe("muscles", () => {
     expect(musclesOf("Squat (Barbell)")).toMatchObject({ quads: 1, glutes: 0.5 });
   });
   it("knows the block", () => {
-    expect(phaseOf("2026-11-29")).toMatchObject({ key: "base", week: 5, weeks: 15 });
+    expect(phaseOf("2026-11-29")).toMatchObject({ key: "base", week: 5, weeks: 15, season: { week: 5, weeks: 26, block: 1 } });
     expect(phaseOf("2027-03-01").key).toBe("specific");
     expect(phaseOf("2027-04-10").key).toBe("taper");
   });

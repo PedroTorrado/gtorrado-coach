@@ -13,7 +13,6 @@ export function ObjectiveCard({ objective, phase }: { objective: Objective; phas
   const [goal, setGoal] = useState(objective.goal);
   const [details, setDetails] = useState(objective.details);
   const [busy, setBusy] = useState(false);
-  const pct = Math.min(100, Math.round((phase.week / phase.weeks) * 100));
   async function save() {
     setBusy(true);
     const r = await fetch("/api/strength-objective", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ goal, details }) }).catch(() => null);
@@ -45,11 +44,18 @@ export function ObjectiveCard({ objective, phase }: { objective: Objective; phas
       )}
       <div className="space-y-1.5 rounded-2xl bg-[var(--fill)] p-3">
         <div className="flex items-baseline justify-between gap-3 text-sm">
-          <span className="font-medium">{phase.name}</span>
-          <span className="muted shrink-0 text-xs tabular-nums">week {phase.week} of {phase.weeks}</span>
+          <span className="font-medium">To London Marathon · 25 Apr</span>
+          <span className="muted shrink-0 text-xs tabular-nums">week {phase.season.week} of {phase.season.weeks}</span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-[var(--line)]"><div className="bg-accent h-full rounded-full" style={{ width: `${pct}%` }} /></div>
-        <p className="muted text-xs">Until {phase.untilLabel}</p>
+        <div className="flex h-1.5 gap-1">
+          {/* Three blocks: base to Cascais, race-specific, taper. The fill shows how far through the season. */}
+          {[[1, 15], [2, 7], [3, 4]].map(([b, w]) => {
+            const from = b === 1 ? 0 : b === 2 ? 15 : 22, done = Math.min(w, Math.max(0, phase.season.week - from));
+            return <div key={b} className="h-full overflow-hidden rounded-full bg-[var(--line)]" style={{ flex: w }}><div className="bg-accent h-full rounded-full" style={{ width: `${(done / w) * 100}%` }} /></div>;
+          })}
+        </div>
+        <div className="muted flex justify-between text-[11px]"><span>Base</span><span>Cascais ↑ race-specific</span><span>Taper</span></div>
+        <p className="pt-1 text-sm"><span className="font-medium">Block {phase.season.block} of 3: {phase.name}</span><span className="muted">, week {phase.week} of {phase.weeks}, to {phase.untilLabel}.</span></p>
         <p className="text-sm leading-relaxed">{phase.focus}</p>
       </div>
       {phase.principles.length > 0 && (

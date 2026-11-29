@@ -50,20 +50,28 @@ export function musclesOf(name: string): Hit {
   return out;
 }
 
-export type Phase = { key: "base" | "specific" | "taper" | "recovery"; name: string; until: string; untilLabel: string; week: number; weeks: number; legScale: number; focus: string; principles: { title: string; text: string }[] };
+export type Phase = { key: "base" | "specific" | "taper" | "recovery"; name: string; until: string; untilLabel: string; week: number; weeks: number; legScale: number; focus: string; principles: { title: string; text: string }[];
+  /** The whole objective runs to London: weeks since the plan started, of all of them, and which of the 3 blocks this is. */
+  season: { week: number; weeks: number; block: number; blocks: number } };
 
 const addDays = (d: string, n: number) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const weeksBetween = (a: string, b: string) => Math.floor((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / (7 * 864e5));
 
 /** The strength block GT is in, from the race calendar: base to Cascais, race-specific to 4 weeks out, then taper. */
 export function phaseOf(date: string, start = "2026-10-26", cascais = "2027-02-07", london = "2027-04-25"): Phase {
+  const p = blockOf(date, start, cascais, london);
+  const block = { base: 1, specific: 2, taper: 3, recovery: 3 }[p.key];
+  return { ...p, season: { week: Math.max(1, weeksBetween(start, date) + 1), weeks: weeksBetween(start, london) + 1, block, blocks: 3 } };
+}
+
+function blockOf(date: string, start: string, cascais: string, london: string): Omit<Phase, "season"> {
   const taperFrom = addDays(london, -27);
   const common = {
     load: { title: "Small steps, earned", text: "Add weight only when every set hits the reps with about 2 left in the tank (effort 7-8 out of 10). That's progressive overload: the body adapts to slightly more than last time, not to exhaustion." },
     spacing: { title: "Legs away from key runs", text: "Heavy legs need about 48 hours before a long run or a quality session. On a hard-run day, run in the morning and lift in the evening, so the run gets your best legs." },
   };
   if (date <= cascais) return {
-    key: "base", name: "Base strength block", until: cascais, untilLabel: "Cascais Half, 7 Feb", week: weeksBetween(start, date) + 1, weeks: weeksBetween(start, cascais) + 1, legScale: 1,
+    key: "base", name: "Base strength", until: cascais, untilLabel: "the Cascais Half checkpoint, 7 Feb", week: weeksBetween(start, date) + 1, weeks: weeksBetween(start, cascais) + 1, legScale: 1,
     focus: "Build real strength while the running volume grows: heavy, low-rep lifts for the legs, springy plyos, and enough upper-body work to keep muscle.",
     principles: [
       { title: "Heavy and few reps", text: "3-6 reps on the big leg lifts. Heavy lifting makes muscles and tendons stiffer, so each stride costs less energy (better running economy), without adding bulk. Studies on trained runners show 2-8% better economy after 8-12 weeks of it." },
@@ -72,7 +80,7 @@ export function phaseOf(date: string, start = "2026-10-26", cascais = "2027-02-0
     ],
   };
   if (date < taperFrom) return {
-    key: "specific", name: "Race-specific block", until: taperFrom, untilLabel: "the London taper, 29 Mar", week: weeksBetween(addDays(cascais, 1), date) + 1, weeks: weeksBetween(addDays(cascais, 1), taperFrom) + 1, legScale: 0.7,
+    key: "specific", name: "Race-specific strength", until: taperFrom, untilLabel: "the London taper, 29 Mar", week: weeksBetween(addDays(cascais, 1), date) + 1, weeks: weeksBetween(addDays(cascais, 1), taperFrom) + 1, legScale: 0.7,
     focus: "Keep the strength you built while the marathon sessions get longer: same heavy weights, fewer leg sets, so the running gets your energy.",
     principles: [
       { title: "Keep the weight, cut the sets", text: "Strength holds for weeks on about a third of the volume, as long as the weight stays heavy. So legs drop to 2 sets, loads stay put." },
