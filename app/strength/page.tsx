@@ -9,11 +9,17 @@ import { WeekPicker } from "@/components/strength-week";
 import { StrengthPlanner } from "@/components/strength-sheet";
 import { getStrengthCoach } from "@/lib/strength-coach";
 import { StrengthCoachCards } from "@/components/strength-coach";
+import { getLoggedSessions } from "@/lib/strength-log-load";
+import { carryForward } from "@/lib/strength-log";
 
 export const dynamic = "force-dynamic";
 
 export default async function Strength() {
-  const [d, updated, game, plan, coach] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null)]);
+  const [d, updated, game, plan, coach, logged] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null), getLoggedSessions().catch((e) => { console.error(e); return []; })]);
+  // What GT told the coach after the last session carries into the next workouts.
+  const lastSaid = logged.find((l) => l.saved);
+  const carry = lastSaid ? carryForward(lastSaid.session.date, lastSaid.checkIn) : null;
+  if (plan && carry) for (const w of Object.values(plan.workouts)) if (w.day.date > lastSaid!.session.date) w.why.unshift(carry);
   const lift = (k: string) => d.lifts.find((l) => l.key === k)!;
   const top = (k: string) => { const p = lift(k).points; return p.length ? p[p.length - 1] : null; };
   return (
@@ -24,7 +30,7 @@ export default async function Strength() {
       </header>
       {game && <StreakChip s={game.streaks.find((x) => x.key === "gym")!} />}
 
-      {plan && <StrengthPlanner plan={plan} weekPicker={<WeekPicker today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
+      {plan && <StrengthPlanner plan={plan} logged={logged} weekPicker={<WeekPicker today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
 
       {coach && <StrengthCoachCards c={coach} />}
 

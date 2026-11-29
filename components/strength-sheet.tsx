@@ -4,7 +4,10 @@ import { createPortal } from "react-dom";
 import { guideFor } from "@/lib/exercise-guide";
 import { isQuality } from "@/lib/runna";
 import { fitToTime, total } from "@/lib/workout-time";
+import { addDays } from "@/lib/dates";
 import type { Exercise, Feel, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
+import type { LoggedView } from "@/lib/strength-log-load";
+import { DoneSheet, openCount } from "./strength-done";
 
 type Time = 30 | 45 | 60;
 type Where = "gym" | "home";
@@ -127,8 +130,12 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
 }
 
 /** Today's card, My week (passed in) and the next 7 days. Tapping a session opens its workout. */
-export function StrengthPlanner({ plan, weekPicker }: { plan: StrengthPlan; weekPicker: ReactNode }) {
+export function StrengthPlanner({ plan, weekPicker, logged = [] }: { plan: StrengthPlan; weekPicker: ReactNode; logged?: LoggedView[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const log = (d: string) => logged.find((l) => l.session.date === d) ?? null;
+  const doneSel = done ? log(done) : null;
+  const todayLog = log(plan.today);
   const t = plan.weeks.flatMap((x) => x.days).find((d) => d.date === plan.today)!;
   const w = plan.workout;
   const sel = open ? plan.workouts[open] : null;
@@ -146,6 +153,13 @@ export function StrengthPlanner({ plan, weekPicker }: { plan: StrengthPlan; week
           </ul>
           <div className="text-accent pt-1 text-sm font-medium">See the full workout and adjust it →</div>
         </button>
+      ) : todayLog ? (
+        <button type="button" onClick={() => setDone(plan.today)} className="card block w-full space-y-1 text-left">
+          <div className="eyebrow">Today · done ✓</div>
+          <h2 className="text-xl font-semibold">{todayLog.session.title}</h2>
+          <p className="muted text-sm">{todayLog.review.headline}</p>
+          <div className="text-accent pt-1 text-sm font-medium">{openCount(todayLog.checkIn) ? `See the session · ${openCount(todayLog.checkIn)} questions from Claudio →` : "See the session and the coach's review →"}</div>
+        </button>
       ) : (
         <section className="card">
           <div className="eyebrow">Today</div>
@@ -161,16 +175,18 @@ export function StrengthPlanner({ plan, weekPicker }: { plan: StrengthPlan; week
         <p className="muted text-xs">Tap a session to see the workout.</p>
         <ul className="mt-2 divide-y line">
           {plan.preview.map((d: PlanDay) => {
-            const tappable = !!plan.workouts[d.date];
+            const lg = d.done ? log(d.date) : null;
+            const tappable = !!plan.workouts[d.date] || !!lg;
             const Row = tappable ? "button" : "div";
             return (
               <li key={d.date}>
-                <Row type={tappable ? "button" : undefined} onClick={tappable ? () => setOpen(d.date) : undefined} className="flex w-full items-start gap-3 py-2.5 text-left text-sm">
+                <Row type={tappable ? "button" : undefined} onClick={tappable ? () => (lg ? setDone(d.date) : setOpen(d.date)) : undefined} className="flex w-full items-start gap-3 py-2.5 text-left text-sm">
                   <span className="muted w-10 shrink-0">{dayShort(d.date)}</span>
                   <div className="min-w-0 flex-1">
                     <div className={d.session ? "font-medium" : "muted"}>{d.done ? `${d.done} ✓` : d.title ?? "No strength"}{d.light && !d.done ? " · light" : ""}</div>
                     <div className="muted truncate text-xs">Run: {d.run ? d.run.title : "none"}</div>
                     {d.why && !d.done && <div className="muted mt-0.5 text-xs">{d.why}</div>}
+                    {lg && <div className="text-accent mt-0.5 text-xs font-medium">{openCount(lg.checkIn) ? "Tap for the coach's review and a quick check-in" : "Tap for your sets and the coach's review"}</div>}
                     {!d.done && d.flags[0] && <div className="text-warn mt-0.5 text-xs">{d.flags[0]}</div>}
                   </div>
                   {tappable && <span className="muted shrink-0 pt-0.5" aria-hidden>›</span>}
@@ -181,7 +197,35 @@ export function StrengthPlanner({ plan, weekPicker }: { plan: StrengthPlan; week
         </ul>
       </section>
 
+      {logged.length > 0 && (
+        <section className="card">
+          <h2 className="font-semibold">Done recently</h2>
+          <p className="muted text-xs">Tap a session for your sets, the coach's review and your notes.</p>
+          <ul className="mt-2 divide-y line">
+            {logged.slice(0, 6).map((l) => {
+              // Only nag about recent sessions: questions on a session from last week are noise.
+              const q = l.session.date >= addDays(plan.today, -2) ? openCount(l.checkIn) : 0;
+              return (
+                <li key={l.session.date}>
+                  <button type="button" onClick={() => setDone(l.session.date)} className="flex w-full items-start gap-3 py-2.5 text-left text-sm">
+                    <span className="muted w-10 shrink-0">{dayShort(l.session.date)} {Number(l.session.date.slice(8))}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium">{l.session.title} ✓</div>
+                      <div className="muted truncate text-xs">{l.session.minutes ?? "–"} min · {l.session.exercises.length} exercises{l.session.source === "watch" ? " · from your watch" : ""}</div>
+                      {q > 0 ? <div className="text-accent mt-0.5 text-xs font-medium">{q} question{q > 1 ? "s" : ""} from Claudio</div>
+                        : l.checkIn.notes.trim() ? <div className="muted mt-0.5 truncate text-xs">Note: {l.checkIn.notes}</div> : null}
+                    </div>
+                    <span className="muted shrink-0 pt-0.5" aria-hidden>›</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
       {sel && <Sheet w={sel} home={plan.home} onClose={() => setOpen(null)} />}
+      {doneSel && <DoneSheet v={doneSel} onClose={() => setDone(null)} />}
     </>
   );
 }
