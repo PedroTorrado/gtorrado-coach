@@ -9,11 +9,41 @@ import { WeekPicker } from "@/components/strength-week";
 import { StrengthPlanner } from "@/components/strength-sheet";
 import { getStrengthCoach } from "@/lib/strength-coach";
 import { StrengthCoachCards } from "@/components/strength-coach";
+import { getLoggedSessions } from "@/lib/strength-log-load";
+import { carryForward } from "@/lib/strength-log";
+import { muscleStatus, phaseOf, planFromHistory, type Logged } from "@/lib/muscles";
+import { getObjective } from "@/lib/strength-objective";
+import { ObjectiveCard, MuscleMap } from "@/components/strength-objective";
+import { addDays } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
 export default async function Strength() {
-  const [d, updated, game, plan, coach] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null)]);
+  const [d, updated, game, plan, coach, logged] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null), getLoggedSessions().catch((e) => { console.error(e); return []; })]);
+  const objective = await getObjective();
+  const today = plan?.today ?? d.today;
+  const phase = phaseOf(today);
+  // Plan from history like a coach: what each muscle has done in the last 7 days (and what's planned before the
+  // session), what's still recovering, and any pain GT flagged in the last week.
+  const done: Logged[] = logged.map((l) => ({ date: l.session.date, exercises: l.session.exercises.map((e) => ({ name: e.name, sets: e.sets.length })) }));
+  const pained = logged.find((l) => l.saved && (l.checkIn.pain === "yes" || l.checkIn.pain === "little") && l.checkIn.painWhere.trim() && l.session.date >= addDays(today, -7));
+  const pain = pained ? { where: pained.checkIn.painWhere.trim(), date: pained.session.date } : null;
+  const muscles = muscleStatus(done, today, phase);
+  if (plan) {
+    const ws = Object.values(plan.workouts).sort((a, b) => a.day.date.localeCompare(b.day.date));
+    const planned: Logged[] = [];
+    for (const w of ws) {
+      const st = muscleStatus([...done, ...planned], w.day.date, phase);
+      const p = planFromHistory(w.exercises.map((e) => e.name), st, pain);
+      w.why.unshift(...p.lines);
+      for (const e of w.exercises) if (p.notes[e.name]) e.coach = p.notes[e.name];
+      planned.push({ date: w.day.date, exercises: w.exercises.map((e) => ({ name: e.name, sets: Number(e.target.match(/(\d+)\s*(x|rounds)/)?.[1]) || 2 })) });
+    }
+  }
+  // What GT told the coach after the last session carries into the next workouts.
+  const lastSaid = logged.find((l) => l.saved);
+  const carry = lastSaid ? carryForward(lastSaid.session.date, lastSaid.checkIn) : null;
+  if (plan && carry) for (const w of Object.values(plan.workouts)) if (w.day.date > lastSaid!.session.date) w.why.unshift(carry);
   const lift = (k: string) => d.lifts.find((l) => l.key === k)!;
   const top = (k: string) => { const p = lift(k).points; return p.length ? p[p.length - 1] : null; };
   return (
@@ -22,9 +52,12 @@ export default async function Strength() {
         <h1 className="large-title">Strength</h1>
         <p className="muted text-sm">2027 London Strength Plan, logged in Hevy</p>
       </header>
+      <ObjectiveCard objective={objective} phase={phase} />
       {game && <StreakChip s={game.streaks.find((x) => x.key === "gym")!} />}
 
-      {plan && <StrengthPlanner plan={plan} weekPicker={<WeekPicker today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
+      {plan && <StrengthPlanner plan={plan} logged={logged} weekPicker={<WeekPicker today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
+
+      <MuscleMap muscles={muscles} />
 
       {coach && <StrengthCoachCards c={coach} />}
 
