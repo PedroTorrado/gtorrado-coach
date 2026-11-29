@@ -21,7 +21,7 @@ export const SESSION_TITLE: Record<SessionKind, string> = {
 };
 
 /** priority 1 = main lift, 2 = runner-specific (plyos, calves, Copenhagen), 3 = accessory. The pop-up trims by priority. */
-export type Exercise = { name: string; last: string | null; target: string; lightTarget: string; note?: string; priority: 1 | 2 | 3; plyo: boolean };
+export type Exercise = { name: string; last: string | null; target: string; lightTarget: string; note?: string; coach?: string; priority: 1 | 2 | 3; plyo: boolean };
 export type PlanDay = {
   date: string; mode: DayMode;
   session: SessionKind | null; title: string | null;

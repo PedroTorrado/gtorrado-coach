@@ -114,6 +114,7 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
                   <div className="font-medium">{e.name}</div>
                   <div className="text-accent text-sm font-medium">{e.target}</div>
                   {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
+                  {e.coach && <div className="text-xs font-medium" style={{ color: "var(--ink)" }}><span className="text-accent">Coach: </span>{e.coach}</div>}
                 </div>
                 <span className={`muted shrink-0 pt-0.5 text-xs transition-transform ${openEx === e.name ? "rotate-90" : ""}`} aria-hidden>›</span>
               </button>
