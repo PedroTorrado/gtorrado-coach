@@ -39,7 +39,12 @@ export function ObjectiveCard({ objective, phase }: { objective: Objective; phas
       ) : (
         <>
           <p className="text-[19px] leading-snug" style={{ fontFamily: "var(--serif)" }}>{objective.goal}</p>
-          {objective.details && <div className="space-y-0.5">{objective.details.split("\n").filter(Boolean).map((l) => <p key={l} className="muted text-sm">{l}</p>)}</div>}
+          {objective.details && (
+            <details className="group">
+              <summary className="muted flex cursor-pointer list-none items-center gap-1 text-xs">Details: upper body, bench, rules <span className="transition-transform group-open:rotate-90" aria-hidden>›</span></summary>
+              <div className="mt-1.5 space-y-0.5">{objective.details.split("\n").filter(Boolean).map((l) => <p key={l} className="muted text-sm">{l}</p>)}</div>
+            </details>
+          )}
         </>
       )}
       <div className="space-y-1.5 rounded-2xl bg-[var(--fill)] p-3">
