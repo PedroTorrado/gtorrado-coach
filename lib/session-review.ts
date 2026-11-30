@@ -44,7 +44,7 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
   let headline = "";
 
   if (isQuality(kind) && kind !== "race") {
-    const reps = repReview(plan?.segments ?? [], plan?.actual?.laps);
+    const reps = repReview(plan?.segments ?? [], plan?.actual?.laps, a.steps);
     if (reps.length) {
       const allOn = reps.every((r) => r.onPace === r.done && r.done === r.planned);
       const main = reps[0];
@@ -75,7 +75,7 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
       went.push(`Average HR ${Math.round(a.avg_hr ?? 0)} across ${a.distance_km?.toFixed(1)} km. I can't see the rep splits for this one yet: they appear once Runna writes the laps to your calendar and the app syncs.`);
     }
     // Warm-up discipline: the lap matched to the plan's easy opening block.
-    const wu = warmupLap(plan?.segments ?? [], plan?.actual?.laps), limit = sec(plan?.easyPaceLimit);
+    const wu = warmupLap(plan?.segments ?? [], plan?.actual?.laps, a.steps), limit = sec(plan?.easyPaceLimit);
     if (wu && limit && sec(wu.pace)! >= limit) went.push(`Warm-up at ${wu.pace}/km, nicely held back${plan?.easyPaceLimit ? ` (limit ${plan.easyPaceLimit})` : ""}. Easy warm-ups are why the reps felt good.`);
     else if (wu && limit && sec(wu.pace)! < limit) work.push(`Warm-up went out at ${wu.pace}/km, quicker than the ${plan!.easyPaceLimit} limit. Keep it truly easy: it's there to prepare you, not to train.`);
   } else if (kind === "long") {

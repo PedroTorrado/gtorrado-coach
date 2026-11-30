@@ -6,7 +6,7 @@
 import { and, asc, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
-import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
+import { activities, daySummaries, withSteps, type ActivitySummary, type DaySummary } from "./garmin";
 import { byPriority, type Insight } from "./insights";
 import { isQuality, repReview } from "./runna";
 import { coachReview, type CoachReview } from "./session-review";
@@ -95,7 +95,7 @@ export function workoutNotes(a: ActivitySummary, plan: Planned | null, date: str
     if ((a.duration_min ?? 0) >= 90) out.push({ code: code("long-fuel"), level: "info", text: "Over 90 minutes: did you take 60-90 g carbs an hour? Note what you used below so race-day fuelling gets practised." });
   } else if (isQuality(kind)) {
     out.push({ code: code("quality"), level: "good", text: `Quality session done${z ? `: ${Math.round(z.z45min)} min in zones 4-5` : ""}${a.avg_hr ? `, avg HR ${Math.round(a.avg_hr)}` : ""}${a.te_label ? ` (Garmin: ${String(a.te_label).toLowerCase().replace(/_/g, " ")})` : ""}.` });
-    for (const r of repReview(plan?.segments ?? [], plan?.actual?.laps)) {
+    for (const r of repReview(plan?.segments ?? [], plan?.actual?.laps, a.steps)) {
       const dist = r.km >= 1 ? `${r.km} km` : `${Math.round(r.km * 1000)} m`;
       const all = r.done === r.planned ? `all ${r.done}` : `${r.done} of ${r.planned}`;
       if (r.onPace === r.done) out.push({ code: code(`reps-${r.km}`), level: "good", text: `${dist} reps: ${all} on target (${r.range}/km vs ${r.target}).` });
@@ -157,14 +157,14 @@ export function buildDayReview(date: string, acts: ActivitySummary[], plan: Plan
 
 export async function getDayReviews(today = londonDate()): Promise<{ today: DayReview; yesterday: DayReview }> {
   const y = addDays(today, -1);
-  const [acts, plan, days, taken] = await Promise.all([
+  const [rawActs, plan, days, taken] = await Promise.all([
     activities(y, today, undefined, 50).catch(() => [] as ActivitySummary[]),
     db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title, distanceKm: schema.runnaSessions.distanceKm, easyPaceLimit: schema.runnaSessions.easyPaceLimit, segments: schema.runnaSessions.segments, actual: schema.runnaSessions.actual })
       .from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, y), lte(schema.runnaSessions.date, addDays(today, 10)))).orderBy(asc(schema.runnaSessions.date)),
     daySummaries(addDays(today, -30), today).catch(() => [] as DaySummary[]),
     takenOn([y, today]),
   ]);
-  const comments = await commentsFor([y, today]);
+  const [comments, acts] = await Promise.all([commentsFor([y, today]), withSteps(rawActs).catch(() => rawActs)]);
   const all = plan.filter((p) => !["stretch", "strength"].includes(p.kind));
   const runPlan = all.filter((p) => p.date <= today), upcoming = all.filter((p) => p.date > y);
   return {
