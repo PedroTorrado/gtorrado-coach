@@ -2,7 +2,7 @@
 // Rule-based for now; the same inputs can be handed to the AI coach once the API key is on.
 import type { ActivitySummary, DaySummary } from "./garmin";
 import type { Planned } from "./review";
-import { isQuality, repReview } from "./runna";
+import { isQuality, repReview, warmupLap } from "./runna";
 
 export type CoachReview = { headline: string; went: string[]; work: string[]; next: string[] };
 
@@ -12,14 +12,6 @@ const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).p
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const dist = (km: number) => (km >= 1 ? `${km} km` : `${Math.round(km * 1000)} m`);
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
-
-function lapsFor(plan: Planned | null, km: number, target: string) {
-  // The paces of each hard rep of this length, in order, to talk about fade and evenness.
-  const laps = plan?.actual?.laps ?? [];
-  const seg = plan?.segments?.find((s) => s.effort === "hard" && s.km === km && s.pace === target);
-  const n = seg?.reps ?? 1;
-  return laps.filter((l) => Math.abs(l.km - km) / km <= 0.06).slice(0, n).map((l) => sec(l.pace)!).filter(Boolean);
-}
 
 /** What GT told the coach about a day, read from their comments: things that push heart rate up at the same pace. */
 export function contextFrom(comments: string[]) {
@@ -57,7 +49,7 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
       const allOn = reps.every((r) => r.onPace === r.done && r.done === r.planned);
       const main = reps[0];
       for (const r of reps) {
-        const ps = lapsFor(plan, r.km, r.target);
+        const ps = r.paces;
         const list = ps.map(fmt).join(", ");
         const spread = ps.length > 1 ? Math.max(...ps) - Math.min(...ps) : 0;
         const fade = ps.length > 1 ? ps[ps.length - 1] - ps[0] : 0;
@@ -82,8 +74,8 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
       headline = `${plan?.title ?? a.name ?? "Quality session"} done: ${Math.round(z45)} minutes in zones 4-5.`;
       went.push(`Average HR ${Math.round(a.avg_hr ?? 0)} across ${a.distance_km?.toFixed(1)} km. I can't see the rep splits for this one yet: they appear once Runna writes the laps to your calendar and the app syncs.`);
     }
-    // Warm-up discipline: the first lap of a structured session is the warm-up.
-    const wu = plan?.actual?.laps?.[0], limit = sec(plan?.easyPaceLimit);
+    // Warm-up discipline: the lap matched to the plan's easy opening block.
+    const wu = warmupLap(plan?.segments ?? [], plan?.actual?.laps), limit = sec(plan?.easyPaceLimit);
     if (wu && limit && sec(wu.pace)! >= limit) went.push(`Warm-up at ${wu.pace}/km, nicely held back${plan?.easyPaceLimit ? ` (limit ${plan.easyPaceLimit})` : ""}. Easy warm-ups are why the reps felt good.`);
     else if (wu && limit && sec(wu.pace)! < limit) work.push(`Warm-up went out at ${wu.pace}/km, quicker than the ${plan!.easyPaceLimit} limit. Keep it truly easy: it's there to prepare you, not to train.`);
   } else if (kind === "long") {

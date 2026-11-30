@@ -172,26 +172,62 @@ export function describe(p: Pick<ParsedRunna, "segments" | "easyPaceLimit" | "di
 const sec = (p: string) => { const [m, s] = p.split(":").map(Number); return m * 60 + s; };
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
 
+/** Pure: Runna's plan as the ordered steps the watch runs, with repeat blocks unrolled
+ *  ("Repeat 2x: 2km at 4:25, 2km at 3:50" → 4:25, 3:50, 4:25, 3:50). Returns the index of each step's segment. */
+export function planSteps(segments: RunnaSegment[]): number[] {
+  const steps: number[] = [];
+  for (let i = 0; i < segments.length; ) {
+    const reps = segments[i].reps;
+    let j = i + 1;
+    if (reps) while (j < segments.length && segments[j].reps === reps) j++;
+    for (let r = 0; r < (reps ?? 1); r++) for (let k = i; k < j; k++) steps.push(k);
+    i = j;
+  }
+  return steps;
+}
+
+/** Pure: which lap belongs to which planned segment. Laps are walked in order against the unrolled plan,
+ *  so a warm-up or cool-down of the same length as the reps is never taken for a rep, and short rest laps are skipped. */
+export function lapsBySegment(segments: RunnaSegment[], laps: { km: number; pace: string }[] | undefined): number[][] {
+  const out = segments.map(() => [] as number[]);
+  if (!laps?.length) return out;
+  let at = 0;
+  for (const k of planSteps(segments)) {
+    const km = segments[k].km;
+    if (!km) continue; // timed steps can't be matched by length
+    for (let j = at; j < laps.length; j++) {
+      if (Math.abs(laps[j].km - km) / km <= 0.06) { out[k].push(j); at = j + 1; break; }
+    }
+  }
+  return out;
+}
+
 /** Pure: how the hard reps went against Runna's target paces, from the laps Runna writes on the completed event. */
 export function repReview(segments: RunnaSegment[], laps: { km: number; pace: string }[] | undefined) {
   if (!laps?.length) return [];
-  const used = new Set<number>();
-  const out: { km: number; target: string; planned: number; done: number; onPace: number; slow: number; fast: number; range: string }[] = [];
-  for (const s of segments) {
-    if (s.effort !== "hard" || !s.km || !s.pace) continue;
+  const bySeg = lapsBySegment(segments, laps);
+  const out: { km: number; target: string; planned: number; done: number; onPace: number; slow: number; fast: number; range: string; paces: number[] }[] = [];
+  segments.forEach((s, i) => {
+    if (s.effort !== "hard" || !s.km || !s.pace) return;
     const planned = s.reps ?? 1;
     const lo = sec(s.paceMin ?? s.pace) - 3, hi = sec(s.paceMax ?? s.pace) + 3;
-    const paces: number[] = [];
-    // Claim laps of the same length (within 6%), in order, one per planned rep.
-    laps.forEach((l, j) => {
-      if (paces.length < planned && !used.has(j) && Math.abs(l.km - s.km!) / s.km! <= 0.06) { used.add(j); paces.push(sec(l.pace)); }
-    });
-    if (!paces.length) continue;
+    const paces = bySeg[i].map((j) => sec(laps[j].pace));
+    if (!paces.length) return;
     out.push({
       km: s.km, target: s.pace, planned, done: paces.length,
       onPace: paces.filter((t) => t >= lo && t <= hi).length, slow: paces.filter((t) => t > hi).length, fast: paces.filter((t) => t < lo).length,
       range: paces.length > 1 ? `${fmt(Math.min(...paces))}-${fmt(Math.max(...paces))}` : fmt(paces[0]),
+      paces,
     });
-  }
+  });
   return out;
+}
+
+/** Pure: the warm-up lap, if the plan starts with an easy block and a lap matched it. */
+export function warmupLap(segments: RunnaSegment[], laps: { km: number; pace: string }[] | undefined) {
+  if (!laps?.length) return null;
+  if (!segments.length) return laps[0];
+  if (segments[0].effort !== "easy") return null;
+  const j = lapsBySegment(segments, laps)[0][0];
+  return j === undefined ? laps[0] : laps[j];
 }
