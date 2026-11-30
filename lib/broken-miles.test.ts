@@ -44,3 +44,26 @@ describe("coach review", () => {
     expect(r.next.join(" ")).toMatch(/Tomorrow's Easy Run is recovery: no faster than 5:05/);
   });
 });
+
+// Runna's completed event for 30 Nov: the warm-up is the same 2 km as the reps, and the repeat block alternates two paces.
+const OVERS = `📊 Summary:\nDistance: 12.13km\nTime: 56:45\nAvg Pace: 4:40 /km\n\n📋 Description:\n2km warm up at a conversational pace (no faster than 4:55/km)\n\nRepeat the following 2x:\n----------\n2km at 4:25/km\n2km at 3:50/km\n----------\n\n90s walking rest\n\n2km cool down at a conversational pace (or slower!)\n\n♻️ Laps:\n2.00 km @ 5:34 /km\n2.00 km @ 4:24 /km\n2.00 km @ 3:53 /km\n2.00 km @ 4:24 /km\n2.00 km @ 3:52 /km\n0.13 km @ 11:39 /km\n2.00 km @ 5:26 /km\n📲 View in the Runna app: https://club.runna.com/n9Tx/activities?activityId=garmin-25242897061`;
+
+describe("over and unders: warm-up the same length as the reps", () => {
+  const p = parseRunna("🏃 Over and Unders 2km", OVERS);
+  it("leaves the warm-up and cool-down out and gives each pace its own reps", () => {
+    const reps = repReview(p.segments, p.actual?.laps);
+    expect(reps.map((r) => [r.target, r.done, r.onPace, r.range])).toEqual([["4:25", 2, 2, "4:24-4:24"], ["3:50", 2, 2, "3:52-3:53"]]);
+  });
+  it("reviews it as an on-target session, warm-up separate", () => {
+    const a = { id: 2, type: "running", name: "W6 Mon Tempo - Over and Unders 2", start_local: "2026-11-30 08:07:21", distance_km: 12.13, avg_pace: "4:41/km", avg_hr: 162,
+      hr_zones: { z1_min: 0.4, z2_min: 7, z3_min: 13.2, z4_min: 19.3, z5_min: 16.7 } } as ActivitySummary;
+    const plan = { date: "2026-11-30", kind: p.kind, title: p.title, distanceKm: p.distanceKm, easyPaceLimit: p.easyPaceLimit, segments: p.segments, actual: p.actual };
+    const r = coachReview(a, plan, p.kind, null, [])!;
+    const all = [r.headline, ...r.went, ...r.work].join("\n");
+    expect(r.headline).toMatch(/^Excellent session/);
+    expect(all).toMatch(/2 km reps right on 4:25: 4:24, 4:24/);
+    expect(all).toMatch(/2 km reps right on 3:50: 3:53, 3:52/);
+    expect(all).toMatch(/Warm-up at 5:34\/km/);
+    expect(all).not.toMatch(/5:34, /);
+  });
+});

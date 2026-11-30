@@ -28,8 +28,43 @@ export type ActivitySummary = {
   te_label?: string;
   description?: string;
   sets?: number;
+  /** The watch's workout steps (warm-up, each rep, rest, cool-down), when the run followed a structured workout. */
+  steps?: WorkoutStep[] | null;
   [k: string]: unknown;
 };
+
+export type WorkoutStep = { km: number; pace: string; intensity: string };
+
+type RawLap = { wktStepIndex?: number | null; intensityType?: string; distance?: number; duration?: number; movingDuration?: number };
+
+/** Pure: Garmin's laps grouped into the workout steps the watch ran. Each lap carries the step it belongs to
+ *  (wktStepIndex) and its type (WARMUP, ACTIVE, REST, RECOVERY, COOLDOWN), so a 2 km warm-up split into two
+ *  1 km autolaps comes back as one warm-up step. Null when the run wasn't a structured workout. */
+export function workoutSteps(lapDTOs: RawLap[] | null | undefined): WorkoutStep[] | null {
+  if (!Array.isArray(lapDTOs) || !lapDTOs.some((l) => typeof l.wktStepIndex === "number")) return null;
+  const out: (WorkoutStep & { m: number; s: number; idx: number })[] = [];
+  for (const l of lapDTOs) {
+    if (typeof l.wktStepIndex !== "number" || !l.distance || !l.duration) continue; // stray after-workout laps
+    const last = out[out.length - 1];
+    if (last && last.idx === l.wktStepIndex) { last.m += l.distance; last.s += l.duration; }
+    else out.push({ idx: l.wktStepIndex, intensity: (l.intensityType ?? "").toLowerCase(), m: l.distance, s: l.duration, km: 0, pace: "" });
+  }
+  return out.map(({ m, s, intensity }) => {
+    const per = Math.round(s / (m / 1000));
+    return { km: Math.round(m / 10) / 100, pace: `${Math.floor(per / 60)}:${String(per % 60).padStart(2, "0")}`, intensity };
+  });
+}
+
+/** Adds the watch's workout steps to runs, read from the stored Garmin laps in one query. */
+export async function withSteps(acts: ActivitySummary[]): Promise<ActivitySummary[]> {
+  const ids = acts.filter((a) => /running/.test(a.type ?? "")).map((a) => a.id);
+  if (!ids.length) return acts;
+  const s = sql();
+  const rows = await s<{ id: number; laps: RawLap[] | null }[]>`
+    SELECT id, details->'_raw'->'splits'->'lapDTOs' AS laps FROM ${s(SCHEMA)}.activities WHERE id IN ${s(ids)}`.catch(() => []);
+  const by = new Map(rows.map((r) => [Number(r.id), workoutSteps(r.laps)]));
+  return acts.map((a) => (by.get(a.id) ? { ...a, steps: by.get(a.id) } : a));
+}
 
 const SCHEMA = process.env.GARMIN_SCHEMA ?? "garmin";
 

@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { addDays, daysBetween, londonDate, PLAN_START, planWeek, RACES } from "../dates";
 import { commentsFor } from "../replies";
 import { getRaces, mergeRaces, tuneUp, type Race, type TuneUp } from "../races";
-import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
+import { activities, daySummaries, withSteps, type ActivitySummary, type DaySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
 import { describe, isQuality } from "../runna";
 import { runKind, workoutNotes } from "../review";
@@ -301,7 +301,7 @@ export function runningNotes(d: RunningDash): Insight[] {
 
 export async function getRunning(today = londonDate()): Promise<RunningDash> {
   const from = addDays(lastWeeks(today, 12)[0], 0);
-  const [acts, plan, days, races] = await Promise.all([
+  const [allActs, plan, days, races] = await Promise.all([
     activities(from, today, "running", 400).catch(() => [] as ActivitySummary[]),
     db().select({
       date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title,
@@ -314,6 +314,10 @@ export async function getRunning(today = londonDate()): Promise<RunningDash> {
     getRaces(today),
   ]);
   const comments = await commentsFor(Array.from({ length: 8 }, (_, i) => addDays(today, -i)));
+  // The last week's runs get the watch's workout steps, so the session review can tell warm-up from reps.
+  const recent = allActs.filter((a) => (a.start_local ?? "") >= addDays(today, -7));
+  const stepped = new Map((await withSteps(recent).catch(() => recent)).map((a) => [a.id, a]));
+  const acts = allActs.map((a) => stepped.get(a.id) ?? a);
   const [peak] = await db().select({ km: sql<number | null>`max(${schema.runnaSessions.distanceKm})` }).from(schema.runnaSessions)
     .where(and(gte(schema.runnaSessions.date, today), eq(schema.runnaSessions.kind, "long")));
   const weeksAhead = await db().select({ wk: sql<string>`date_trunc('week', ${schema.runnaSessions.date}::date)`, km: sql<number>`sum(${schema.runnaSessions.distanceKm})` })

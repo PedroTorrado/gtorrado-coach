@@ -172,26 +172,105 @@ export function describe(p: Pick<ParsedRunna, "segments" | "easyPaceLimit" | "di
 const sec = (p: string) => { const [m, s] = p.split(":").map(Number); return m * 60 + s; };
 const fmt = (t: number) => `${Math.floor(t / 60)}:${String(Math.round(t % 60)).padStart(2, "0")}`;
 
-/** Pure: how the hard reps went against Runna's target paces, from the laps Runna writes on the completed event. */
-export function repReview(segments: RunnaSegment[], laps: { km: number; pace: string }[] | undefined) {
-  if (!laps?.length) return [];
-  const used = new Set<number>();
-  const out: { km: number; target: string; planned: number; done: number; onPace: number; slow: number; fast: number; range: string }[] = [];
-  for (const s of segments) {
-    if (s.effort !== "hard" || !s.km || !s.pace) continue;
+/** Pure: Runna's plan as the ordered steps the watch runs, with repeat blocks unrolled
+ *  ("Repeat 2x: 2km at 4:25, 2km at 3:50" → 4:25, 3:50, 4:25, 3:50). Returns the index of each step's segment. */
+export function planSteps(segments: RunnaSegment[]): number[] {
+  const steps: number[] = [];
+  for (let i = 0; i < segments.length; ) {
+    const reps = segments[i].reps;
+    let j = i + 1;
+    if (reps) while (j < segments.length && segments[j].reps === reps) j++;
+    for (let r = 0; r < (reps ?? 1); r++) for (let k = i; k < j; k++) steps.push(k);
+    i = j;
+  }
+  return steps;
+}
+
+type Lap = { km: number; pace: string; intensity?: string };
+
+/** Pure: which lap belongs to which planned segment. Laps are walked in order against the unrolled plan,
+ *  so a warm-up or cool-down of the same length as the reps is never taken for a rep, and short rest laps are skipped.
+ *  When the laps are the watch's workout steps (they carry a type), the type decides: a rep only ever matches an
+ *  active step, and the warm-up, rests and cool-down never do. */
+export function lapsBySegment(segments: RunnaSegment[], laps: Lap[] | undefined | null): number[][] {
+  const out = segments.map(() => [] as number[]);
+  if (!laps?.length) return out;
+  const typed = laps.some((l) => l.intensity);
+  let at = 0;
+  const order = planSteps(segments);
+  // Without types, a missed rep would let the cool-down slide into the reps: hold the last lap of the
+  // cool-down's length back for it, so the reps are only looked for before it.
+  let end = laps.length;
+  const last = segments[order[order.length - 1]];
+  if (!typed && last?.effort === "easy" && last.km) {
+    for (let j = laps.length - 1; j > 0; j--) if (Math.abs(laps[j].km - last.km) / last.km <= 0.06) { end = j; break; }
+  }
+  for (const [n, k] of order.entries()) {
+    const seg = segments[k], km = seg.km;
+    const fits = (l: Lap) => {
+      if (typed) {
+        const t = l.intensity ?? "";
+        if (t === "rest") return false;
+        if (seg.effort === "hard") return t === "active" || t === "interval";
+        return t !== "active" && t !== "interval" ? true : Boolean(km && Math.abs(l.km - km) / km <= 0.06);
+      }
+      return Boolean(km && Math.abs(l.km - km) / km <= 0.06);
+    };
+    if (!typed && !km) continue; // timed steps can't be matched by length
+    const isLast = n === order.length - 1;
+    for (let j = at; j < (isLast ? laps.length : end); j++) {
+      if (fits(laps[j])) { out[k].push(j); at = j + 1; break; }
+    }
+  }
+  return out;
+}
+
+/** Pure: which laps to judge the reps on. The watch's own steps (typed, so a warm-up can never pass for a rep) when
+ *  the run followed a structured workout, otherwise Runna's laps. Returns null when neither is there. */
+export function lapsToUse(segments: RunnaSegment[], runnaLaps: Lap[] | undefined | null, steps: Lap[] | undefined | null): Lap[] | null {
+  const hard = planSteps(segments).filter((k) => segments[k].effort === "hard").length;
+  const active = (steps ?? []).filter((l) => l.intensity === "active" || l.intensity === "interval").length;
+  if (steps?.length && hard && active) {
+    // Same laps in both (Runna writes one lap per watch step): keep Runna's paces, which are what GT sees in Runna,
+    // and take each lap's type from the watch.
+    const rl = (runnaLaps ?? []).filter((l) => l.km >= 0.05); // drop the few-metre lap after pressing stop
+    const same = rl.length === steps.length && rl.every((l, i) => Math.abs(l.km - steps[i].km) <= Math.max(0.02, steps[i].km * 0.03));
+    return same ? rl.map((l, i) => ({ ...l, intensity: steps[i].intensity })) : steps;
+  }
+  return runnaLaps?.length ? runnaLaps : null;
+}
+
+/** Pure: how the hard reps went against Runna's target paces, from the watch's workout steps or Runna's laps. */
+export function repReview(segments: RunnaSegment[], runnaLaps: Lap[] | undefined | null, steps?: Lap[] | null) {
+  const laps = lapsToUse(segments, runnaLaps, steps);
+  if (!laps) return [];
+  const bySeg = lapsBySegment(segments, laps);
+  const out: { km: number; target: string; planned: number; done: number; onPace: number; slow: number; fast: number; range: string; paces: number[] }[] = [];
+  segments.forEach((s, i) => {
+    if (s.effort !== "hard" || !s.km || !s.pace) return;
     const planned = s.reps ?? 1;
     const lo = sec(s.paceMin ?? s.pace) - 3, hi = sec(s.paceMax ?? s.pace) + 3;
-    const paces: number[] = [];
-    // Claim laps of the same length (within 6%), in order, one per planned rep.
-    laps.forEach((l, j) => {
-      if (paces.length < planned && !used.has(j) && Math.abs(l.km - s.km!) / s.km! <= 0.06) { used.add(j); paces.push(sec(l.pace)); }
-    });
-    if (!paces.length) continue;
+    const paces = bySeg[i].map((j) => sec(laps[j].pace));
+    if (!paces.length) return;
     out.push({
       km: s.km, target: s.pace, planned, done: paces.length,
       onPace: paces.filter((t) => t >= lo && t <= hi).length, slow: paces.filter((t) => t > hi).length, fast: paces.filter((t) => t < lo).length,
       range: paces.length > 1 ? `${fmt(Math.min(...paces))}-${fmt(Math.max(...paces))}` : fmt(paces[0]),
+      paces,
     });
-  }
+  });
   return out;
+}
+
+/** Pure: the warm-up, from the watch's warm-up step if there is one, else the lap matched to the plan's easy opening block. */
+export function warmupLap(segments: RunnaSegment[], runnaLaps: Lap[] | undefined | null, steps?: Lap[] | null): Lap | null {
+  const laps = lapsToUse(segments, runnaLaps, steps);
+  if (!laps) return steps?.find((l) => l.intensity === "warmup") ?? null;
+  const typed = laps.find((l) => l.intensity === "warmup");
+  if (typed) return typed;
+  if (laps.some((l) => l.intensity)) return null; // the watch says there was no warm-up step
+  if (!segments.length) return laps[0];
+  if (segments[0].effort !== "easy") return null;
+  const j = lapsBySegment(segments, laps)[0][0];
+  return j === undefined ? laps[0] : laps[j];
 }
