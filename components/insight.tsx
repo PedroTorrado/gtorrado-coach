@@ -20,8 +20,8 @@ export function DrinksRow({ coffee, alcohol, cutoff }: { coffee: number; alcohol
     if (!r.ok) { setN(before); setErr(true); }
   }
   const Btn = ({ kind, label, icon }: { kind: "coffee" | "alcohol"; label: string; icon: string }) => (
-    <div className="flex flex-1 items-center justify-between gap-2 rounded-xl border line px-3 py-2">
-      <span className="text-sm"><span aria-hidden>{icon} </span>{label} <span className="font-semibold tabular-nums">{n[kind]}</span></span>
+    <div className="flex min-w-0 flex-1 items-center justify-between gap-1 rounded-xl border line px-2.5 py-2">
+      <span className="whitespace-nowrap text-sm"><span aria-hidden>{icon} </span>{label} <span className="font-semibold tabular-nums">{n[kind]}</span></span>
       <span className="flex gap-1">
         {n[kind] > 0 && <button type="button" onClick={() => tap(kind, true)} aria-label={`Remove a ${label.toLowerCase()}`} className="muted h-7 w-7 rounded-full border line text-sm">−</button>}
         <button type="button" onClick={() => tap(kind)} aria-label={`Add a ${label.toLowerCase()}`} className="bg-accent h-7 w-7 rounded-full text-sm font-semibold text-white">+</button>
@@ -114,7 +114,7 @@ export function BloodsCard({ title, lines, overdue }: { title: string; lines: st
 
 type SweatRun = { id: number; date: string; name: string; minutes: number; km: number | null; tempC: number | null };
 
-export function SweatTestForm({ runs }: { runs: SweatRun[] }) {
+export function SweatTestForm({ runs, bare = false }: { runs: SweatRun[]; bare?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [before, setBefore] = useState("");
@@ -135,7 +135,7 @@ export function SweatTestForm({ runs }: { runs: SweatRun[] }) {
   }
   const input = "w-24 rounded-xl border line bg-white px-3 py-1.5 text-sm tabular-nums dark:bg-transparent";
   return (
-    <section className="card space-y-3">
+    <section className={`${bare ? "border-t border-[var(--line)] pt-3" : "card"} space-y-3`}>
       <h2 className="font-semibold">Sweat-rate test</h2>
       {step === 0 && (
         <>

@@ -53,7 +53,7 @@ export function LessonList({ groups }: { groups: { name: string; weeks: string; 
     <div className="space-y-3">
       {groups.map((g) => (
         <section key={g.name} className="card space-y-1">
-          <div className="flex items-baseline justify-between gap-2"><h2 className="font-semibold">{g.name}</h2><span className="muted text-xs tabular-nums">{g.weeks}</span></div>
+          <div className="flex items-baseline justify-between gap-2"><h2 className="text-[19px] leading-snug">{g.name}</h2><span className="muted shrink-0 whitespace-nowrap text-xs tabular-nums">{g.weeks}</span></div>
           <ul className="divide-y divide-[var(--line)]">
             {g.lessons.map((l) => (
               <li key={l.id} className="py-2">

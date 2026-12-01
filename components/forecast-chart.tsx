@@ -18,6 +18,7 @@ export function ForecastChart({ points, tiers, nowWeek }: { points: ForecastPoin
   const label = last ? `London forecast ${hm(last.mid)} in week ${last.week}${points.length > 1 ? `, from ${hm(points[0].mid)} in week ${points[0].week}` : ""}. Targets: ${tiers.map((t) => `${t.label.toLowerCase()} ${hm(t.secs)}`).join(", ")}.` : "No forecast yet.";
   return (
     <figure className="space-y-1">
+      <h2 className="font-semibold">London forecast by week</h2>
       <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img" aria-label={label}>
         {tiers.map((t) => (
           <g key={t.key}>
@@ -37,7 +38,7 @@ export function ForecastChart({ points, tiers, nowWeek }: { points: ForecastPoin
         <line x1={x(nowWeek)} x2={x(nowWeek)} y1={H - B} y2={H - B + 4} stroke="var(--ink)" />
         {points.length > 1 && <path d={path} fill="none" stroke="var(--ink)" strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />}
         {points.map((p) => <circle key={p.week} cx={x(p.week)} cy={y(p.mid)} r={p === last ? 3.5 : 2.2} fill={p === last ? "var(--color-accent)" : "var(--ink)"} />)}
-        {[1, 6, 10, 15, 20, 26].map((w) => <text key={w} x={x(w)} y={H - 6} fontSize="9" textAnchor="middle" fill="var(--muted)" className="tabular-nums">{w === 26 ? "London" : `wk ${w}`}</text>)}
+        {[1, 6, 10, 15, 20, 26].map((w) => <text key={w} x={x(w)} y={H - 6} fontSize="9" textAnchor={w === 26 ? "end" : "middle"} fill="var(--muted)" className="tabular-nums">{w === 26 ? "London" : `wk ${w}`}</text>)}
       </svg>
       <figcaption className="muted text-xs">Forecast after the plan, by week. Dashed lines: 3:00 minimum, 2:50 goal, 2:45 stretch.</figcaption>
     </figure>

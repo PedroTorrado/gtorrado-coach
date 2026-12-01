@@ -106,9 +106,9 @@ export function TripCards({ trips, today }: { trips: TodayData["trips"]; today: 
 }
 
 /** A collapsed section (week, last session): depth one tap away. */
-export function Fold({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+export function Fold({ title, sub, children, open }: { title: string; sub?: string; children: React.ReactNode; open?: boolean }) {
   return (
-    <details className="card group !py-3">
+    <details className="card group !py-3" open={open}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
         <span className="font-semibold">{title}{sub && <span className="muted ml-2 text-xs font-normal">{sub}</span>}</span>
         <span className="muted text-lg leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>

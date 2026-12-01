@@ -10,6 +10,17 @@ import { MealChecks, RecoveryWeekCard, RunCheckInCard, TravelCard, WeighIn } fro
 import { ProposalCard } from "@/components/proposal-card";
 import { LoopSettingsForm } from "@/components/loop-settings";
 import { demoBackToTraining, demoCarbProposal, demoMealChecks, demoSwapProposal, demoTravel } from "@/lib/demo/loops";
+import { LessonCard, LessonList, RecallCard } from "@/components/learn";
+import { BloodsCard, DrinksRow, RedsCheckCard } from "@/components/insight";
+import { StoryCard } from "@/components/story-card";
+import { ForecastChart, IntensityBar } from "@/components/forecast-chart";
+import { FoodInsights } from "@/components/food-insights";
+import { SeasonTimeline } from "@/components/season-timeline";
+import { RunReview } from "@/components/run-review";
+import { SupplementChecklist } from "@/components/supplements";
+import { DEFAULT_TARGETS } from "@/lib/targets";
+import { bloodsCard, DEFAULT_BLOODS } from "@/lib/food/season-food";
+import { demoFood, demoForecast, demoLesson, demoLessonGroups, demoRecall, demoReview, demoStory } from "@/lib/demo/insight";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +65,28 @@ export default function Demo() {
         <NextActionCard a={nextAction({ ...base, hour: 21, run: { ...base.run, done: true }, gym: null, tomorrowRun: { title: "800m Repeats", kind: "intervals" }, windDownNow: true })} />
         <section className="card"><ProposalCard p={demoCarbProposal()} bare /></section>
         <WeighIn date="2026-12-02" prompt="Last weighed 19 days ago (75.3 kg). Weigh in at the gym?" />
+      </div>
+      <div id="p4-today" className="space-y-3">
+        <NextActionCard a={nextAction({ ...base, hour: 19, run: null, gym: null, dayLabel: "Easy day", carbs: "380-400", tomorrowRun: { title: "23km Long Run", kind: "long" }, fuelLine: "Gels: 3 × SiS Beta Fuel gel at 20, 67, 114 min (60 g an hour)." })} />
+        <RecallCard l={demoRecall()} />
+        <LessonCard l={demoLesson()} />
+        <BloodsCard {...bloodsCard(DEFAULT_BLOODS, "2026-12-09")!} />
+        <section className="card !py-3 space-y-3">
+          <SupplementChecklist date="2026-12-02" taken={["creatine"]} />
+          <DrinksRow coffee={2} alcohol={0} cutoff="14:00" />
+        </section>
+      </div>
+      <div id="p4-reds"><RedsCheckCard /></div>
+      <div id="p4-story"><StoryCard s={demoStory()} /></div>
+      <div id="p4-running" className="space-y-3">
+        <section className="card"><RunReview r={demoReview()} stats="23.1 km · 5:43/km · HR 140" /></section>
+        <section className="card"><ForecastChart points={demoForecast()} tiers={DEFAULT_TARGETS.marathon} nowWeek={6} /></section>
+        <section className="card space-y-3"><IntensityBar easy={262} moderate={31} hard={24} band={DEFAULT_TARGETS.easyShare} /></section>
+      </div>
+      <div id="p4-food" className="space-y-3"><FoodInsights {...demoFood()} open /></div>
+      <div id="p4-learn" className="space-y-3">
+        <LessonList groups={demoLessonGroups()} />
+        <SeasonTimeline today="2026-12-02" />
       </div>
       <section className="card space-y-3" id="p3-settings">
         <h2 className="font-semibold">Daily rhythm</h2>

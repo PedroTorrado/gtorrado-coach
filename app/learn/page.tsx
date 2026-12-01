@@ -3,15 +3,14 @@ import { ATHLETE } from "@/lib/athlete";
 import { londonDate, planWeek } from "@/lib/dates";
 import { BLOCKS, LESSONS, render } from "@/lib/learn/lessons";
 import { progress, slotsFrom } from "@/lib/learn/load";
-import { phaseOn, SEASON } from "@/lib/learn/season";
 import { status } from "@/lib/learn/trigger";
 import { getMetrics } from "@/lib/metrics";
 import { runPhaseOf } from "@/lib/run-objective";
 import { LessonList } from "@/components/learn";
+import { SeasonTimeline } from "@/components/season-timeline";
 
 export const dynamic = "force-dynamic";
 
-const md = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Learn: every lesson by block, how the coach coaches, what it knows about GT, and the season timeline. */
 export default async function Learn() {
@@ -26,7 +25,6 @@ export default async function Learn() {
       .map((l) => ({ ...render(l, s), state: status(l.id, p) })),
   })).filter((g) => g.lessons.length);
   const learned = LESSONS.filter((l) => status(l.id, p) === "learned").length;
-  const now = phaseOn(today);
   return (
     <div className="space-y-3 pb-6">
       <header>
@@ -60,21 +58,7 @@ export default async function Learn() {
         <p><span className="font-medium">Food. </span><span className="muted">Mild peanut and tree-nut allergy: I never suggest nuts and flag products to label-check. Backpack commutes run 5-10 bpm high, so I judge them by pace and effort.</span></p>
       </section>
 
-      <section className="card space-y-2">
-        <h2 className="font-semibold">Your season</h2>
-        <ol className="space-y-2.5">
-          {SEASON.map((x) => (
-            <li key={x.key} className="flex gap-3 text-sm">
-              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${now?.key === x.key ? "bg-accent" : today > x.to ? "bg-[var(--muted)]" : "border line border"}`} aria-hidden />
-              <div>
-                <div className="font-medium">{x.name} <span className="muted text-xs font-normal tabular-nums">{x.from === x.to ? md(x.from) : `${md(x.from)} – ${md(x.to)}`}</span>{now?.key === x.key && <span className="text-accent text-xs"> · now</span>}</div>
-                <p className="muted leading-relaxed">{x.food}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-        <p className="muted text-xs">No deficit before London: that's a fixed rule in the coach.</p>
-      </section>
+      <SeasonTimeline today={today} />
     </div>
   );
 }
