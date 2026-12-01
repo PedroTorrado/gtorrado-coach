@@ -11,6 +11,8 @@ import { plainBriefing } from "@/lib/briefing-plain";
 import { BriefingRow, LastSessionCard, PlanCard, TodayCallCard, WeekCard } from "@/components/today-slim";
 
 export const dynamic = "force-dynamic";
+// Room for the Google Calendar sync that runs after the page is sent.
+export const maxDuration = 120;
 
 const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 const greeting = () => {

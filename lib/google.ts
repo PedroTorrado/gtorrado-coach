@@ -70,14 +70,16 @@ export async function needsConsent() {
   return !(await canWriteCalendar());
 }
 
-let cached: { token: string; exp: number } | null = null;
+// Keyed by the stored refresh token: after GT signs in again (say, to allow writing events),
+// an access token from the old sign-in must not be reused, or it lacks the new permission.
+let cached: { key: string; token: string; exp: number } | null = null;
 
 async function accessToken(): Promise<string> {
-  if (cached && cached.exp > Date.now() + 60_000) return cached.token;
   const stored = await getSetting(REFRESH_KEY);
   if (!stored) throw new Error("Google Calendar isn't connected: sign in again from Settings.");
+  if (cached && cached.key === stored && cached.exp > Date.now() + 60_000) return cached.token;
   const t = await tokenRequest({ refresh_token: decrypt(stored), grant_type: "refresh_token" });
-  cached = { token: t.access_token, exp: Date.now() + t.expires_in * 1000 };
+  cached = { key: stored, token: t.access_token, exp: Date.now() + t.expires_in * 1000 };
   return t.access_token;
 }
 

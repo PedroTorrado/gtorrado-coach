@@ -5,6 +5,7 @@ import { lastSync } from "@/lib/garmin";
 import { hasRefreshToken } from "@/lib/google";
 import { aiEnabled, monthCost } from "@/lib/llm";
 import { getSetting } from "@/lib/settings";
+import { calendarStatus } from "@/lib/strength-calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -12,12 +13,13 @@ const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
 
 export default async function Settings() {
-  const [cost, google, calSynced, garmin, jobs] = await Promise.all([
+  const [cost, google, calSynced, garmin, jobs, strengthCal] = await Promise.all([
     monthCost(),
     hasRefreshToken(),
     getSetting("calendar_synced_at"),
     lastSync().catch(() => ({ lastSyncUtc: null, lastError: "Garmin tables not found in the database" })),
     db().select().from(schema.jobRuns).orderBy(desc(schema.jobRuns.createdAt)).limit(5),
+    calendarStatus(),
   ]);
   return (
     <div className="space-y-3 pb-6">
@@ -42,6 +44,10 @@ export default async function Settings() {
         <p className="text-sm">Garmin: last sync {when(garmin.lastSyncUtc)}{garmin.lastError ? <span className="text-bad"> · {garmin.lastError}</span> : null}</p>
         <p className="text-sm">Google Calendar: {google ? `connected, synced ${when(calSynced)}` : <a className="text-accent" href="/api/auth/login">not connected: sign in again</a>}</p>
         <ActionButton url="/api/calendar/sync" label="Sync calendars now" done="Synced" />
+        <p className="text-sm">Strength sessions on Google Calendar: {!strengthCal.allowed
+          ? <a className="text-accent" href="/api/auth/login">not allowed yet: sign in again and tick &quot;see, edit, create and delete events&quot;</a>
+          : strengthCal.last ? (strengthCal.last.ok ? `last updated ${when(strengthCal.last.at)}` : <span className="text-bad">failed {when(strengthCal.last.at)}: {strengthCal.last.message}</span>) : "not run yet"}</p>
+        {strengthCal.allowed && <ActionButton url="/api/strength-calendar/sync" label="Put my strength plan on Google Calendar now" done="Done" />}
         <ActionButton url="/api/knowledge/reload" label="Reload knowledge docs" done="Loaded" />
       </section>
 

@@ -333,6 +333,8 @@ export function templatesFor(date: string, sessions: (PlanSession & { date: stri
 // ---------- Loading ----------
 
 const KEY = (monday: string) => `strength_week:${monday}`;
+/** The plan calendar's original sessions, saved before the app replaced them there (lib/strength-calendar.ts). */
+export const SNAPSHOT_KEY = "strength_plan_snapshot";
 
 /** What GT set for a week. Older saves hold only the modes. */
 export type SavedWeek = { modes?: Record<string, DayMode>; kinds?: Record<string, SessionKind>; easy?: boolean; gymDays?: number };
@@ -413,7 +415,12 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
     daySummaries(addDays(today, -1), today).catch(() => [] as DaySummary[]),
   ]);
   const acts = data.acts;
-  const planSessions = gym.flatMap((g) => { const p = g.description ? parsePlanSession(g.description, g.title) : null; return p ? [{ ...p, date: g.date }] : []; });
+  // The plan's session contents: its original events (saved before the app took over the calendar) plus any still there.
+  // The app's own events ("Planned by Claudio PT", "Done: ...") are not templates.
+  const snap = await getSetting(SNAPSHOT_KEY).then((r) => (r ? JSON.parse(r) as { date: string; title: string; description: string | null }[] : [])).catch(() => []);
+  const ours = (d: string | null) => /^(Planned by Claudio PT|Done: )/.test(d ?? "");
+  const sources = [...snap, ...gym.filter((g) => !ours(g.description) && !snap.some((x) => x.date === g.date && x.title === g.title))];
+  const planSessions = sources.flatMap((g) => { const p = g.description ? parsePlanSession(g.description, g.title) : null; return p ? [{ ...p, date: g.date }] : []; });
   const weeks = [mon, next].map((start) => ({ start, days: buildWeek(start, today, data).days }));
   const all = weeks.flatMap((w) => w.days);
   const preview = all.filter((d) => d.date >= today).slice(0, 7);
