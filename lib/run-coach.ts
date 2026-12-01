@@ -158,7 +158,8 @@ export function standAfter({ a, plan, kind, prediction: p, weeks, longest, peakL
   const dc = num(a.decoupling), rpe = num(a.rpe);
   if (isQuality(kind) && kind !== "race" && plan) {
     const reps = repReview(plan.segments ?? [], plan.actual?.laps, a.steps);
-    const main = reps.filter((r) => r.km >= 0.4).sort((x, y) => y.km * y.done - x.km * x.done)[0];
+    // The main block: most hard kilometres; on a tie (over-unders, where the "under" is the float) the faster target.
+    const main = reps.filter((r) => r.km >= 0.4).sort((x, y) => y.km * y.planned - x.km * x.planned || sec(x.target)! - sec(y.target)!)[0];
     if (main && p) {
       const med = [...main.paces].sort((x, y) => x - y)[main.paces.length >> 1];
       const z = (a.hr_zones ?? {}) as Record<string, number>;

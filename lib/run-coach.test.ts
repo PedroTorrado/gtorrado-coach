@@ -76,3 +76,18 @@ describe("decoupling and the zone note", () => {
 it("describes the week's shape", () => {
   expect(weekShape(plan)).toMatch(/^\d+ km: 3 key sessions and 2 easy runs\. About \d+% of the kilometres are easy/);
 });
+
+describe("where you stand after over-unders", () => {
+  it("reads the faster block, not the float", async () => {
+    const { standAfter } = await import("./run-coach");
+    const { predictMarathon } = await import("./predict");
+    const p = predictMarathon({ vo2max: 56, race: null, longestKm: 23, weeklyKm: 75, adherence: 0.9, weeksLeft: 21, peakLongKm: 35 })!;
+    const plan: Session = { date: "2026-11-30", kind: "tempo", title: "Over and Unders 2km", distanceKm: 12, segments: [
+      { label: "2km warm up", km: 2, effort: "easy" },
+      { label: "2km at 4:25/km", km: 2, reps: 2, pace: "4:25", effort: "hard" }, { label: "2km at 3:50/km", km: 2, reps: 2, pace: "3:50", effort: "hard" },
+      { label: "2km cool down", km: 2, effort: "easy" }],
+      actual: { laps: [{ km: 2, pace: "5:12" }, { km: 2, pace: "4:24" }, { km: 2, pace: "3:52" }, { km: 2, pace: "4:23" }, { km: 2, pace: "3:47" }, { km: 2, pace: "5:31" }] } };
+    const a = { id: 1, type: "running", start_local: "2026-11-30 08:00", distance_km: 12, avg_hr: 162, hr_zones: { z4_min: 19, z5_min: 16 } };
+    expect(standAfter({ a, plan, kind: "tempo", prediction: p, weeks: [], longest: 23, peakLongKm: 35 })[0]).toMatch(/2 km at 3:4\d|2 km at 3:5\d/);
+  });
+});

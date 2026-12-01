@@ -32,7 +32,11 @@ export default async function Running({ searchParams }: { searchParams: Promise<
     const synced = await Promise.race([syncCalendars().then(() => true).catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 8000))]);
     if (synced) d = await getRunning();
   }
-  const reviewReplies = d.lastSession ? ((await repliesFor([d.lastSession.date]))[`${d.lastSession.date}|session-review`] ?? []).map((r) => ({ reply: r.reply, response: r.response, resolved: r.resolved })) : [];
+  // Comments on each run's review, for the Last session card and the week list.
+  const reviewDates = [...new Set([...(d.lastSession ? [d.lastSession.date] : []), ...d.week.filter((w) => w.session).map((w) => w.date)])];
+  const allReplies = reviewDates.length ? await repliesFor(reviewDates) : {};
+  const weekReplies = Object.fromEntries(reviewDates.map((dt) => [dt, (allReplies[`${dt}|session-review`] ?? []).map((r) => ({ reply: r.reply, response: r.response, resolved: r.resolved }))]));
+  const reviewReplies = d.lastSession ? weekReplies[d.lastSession.date] ?? [] : [];
   const lastRunLabel = d.lastRun ? `${weekdayShort((d.lastRun.start_local ?? "").slice(0, 10))} ${(d.lastRun.name ?? "run").split(" - ").pop()}` : null;
   const adherence = d.adherence.due ? Math.round((d.adherence.done / d.adherence.due) * 100) : null;
   const vo2 = d.vo2.map((v) => v.value).filter((v): v is number => v !== null);
@@ -59,7 +63,7 @@ export default async function Running({ searchParams }: { searchParams: Promise<
         </div>
       </section>
 
-      <WeekRunsCard d={d} />
+      <WeekRunsCard d={d} replies={weekReplies} />
       {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} replies={reviewReplies} />}
       {(() => {
         const todayRun = d.todayRun && !d.week.some((w) => w.date === d.today && w.done) ? d.todayRun : null;

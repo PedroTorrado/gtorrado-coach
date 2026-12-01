@@ -38,6 +38,10 @@ describe("buildRunning", () => {
     expect(d.notes.at(-1)?.group).toBe("next");
     expect(d.notes.some((n) => n.code === "run-easy-too-hard")).toBe(true);
     expect(d.longest4w).toBe(22);
+    // Done runs in the week list carry their own review; future ones don't.
+    expect(d.week[0].session?.title).toBe("Tempo 5km");
+    expect(d.week[0].session?.review?.headline).toBeTruthy();
+    expect(d.week.find((w) => w.date === "2026-11-26")?.session).toBeNull();
     expect(d.nextQuality?.title).toBe("1km Repeats");
   });
 });
