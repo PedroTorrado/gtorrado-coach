@@ -19,6 +19,7 @@ async function calendarBehind(runStartLocal: string | null): Promise<boolean> {
 import { weekdayShort } from "@/lib/weeks";
 import { RunObjectiveCard } from "@/components/run-objective";
 import { getRunObjective, tierStates } from "@/lib/run-objective";
+import { UpdatedAt } from "@/components/service-worker";
 
 export const dynamic = "force-dynamic";
 
@@ -94,6 +95,7 @@ export default async function Running({ searchParams }: { searchParams: Promise<
           sub={d.vo2Metrics.change28 !== null ? `${d.vo2Metrics.change28 >= 0 ? "+" : "−"}${Math.abs(d.vo2Metrics.change28).toFixed(1)} in 4 wks` : "Garmin"} />
       </section>
 
+      <UpdatedAt at={new Date().toISOString()} />
     </div>
   );
 }

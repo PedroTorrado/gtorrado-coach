@@ -13,6 +13,7 @@ import { hm } from "@/lib/targets";
 import { LastSessionCard, TodayCallCard, WeekCard } from "@/components/today-slim";
 import { Fold, NextActionCard, RecoveryRow, TomorrowStrip, TripCards } from "@/components/today-v2";
 import { SupplementChecklist } from "@/components/supplements";
+import { UpdatedAt } from "@/components/service-worker";
 
 export const dynamic = "force-dynamic";
 // Room for the Google Calendar sync that runs after the page is sent.
@@ -74,9 +75,8 @@ export default async function Today() {
       {game && <Fold title="This week" sub={`${t.metrics.km.thisWeek} km`}><WeekCard g={game} races={t.races} bare /></Fold>}
       {days && <Fold title="Last session"><LastSessionCard days={days} bare /></Fold>}
 
-      <p className="muted text-center text-xs">
-        Garmin synced {t.garminSyncedAt ? new Date(t.garminSyncedAt).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "never"}
-      </p>
+      <UpdatedAt at={new Date().toISOString()}
+        extra={`Garmin synced ${t.garminSyncedAt ? new Date(t.garminSyncedAt).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", day: "numeric", month: "short" }) : "never"}`} />
     </div>
   );
 }

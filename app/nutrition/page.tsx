@@ -4,6 +4,7 @@ import { FoodNow } from "@/components/meals";
 import { getFood } from "@/lib/dash/food";
 import { mealsOn, menu as loadMenu } from "@/lib/meals";
 import { shortDate, weekdayShort } from "@/lib/weeks";
+import { UpdatedAt } from "@/components/service-worker";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export default async function Food() {
       </ChartCard>
 
       <p className="muted text-xs">Not medical advice.</p>
+      <UpdatedAt at={new Date().toISOString()} />
     </div>
   );
 }
