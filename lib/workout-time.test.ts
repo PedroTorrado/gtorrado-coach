@@ -22,7 +22,7 @@ describe("fitToTime", () => {
     expect(r.exercises.length).toBeGreaterThan(ex("full").length);
     expect(r.exercises.some((e) => /calf/i.test(e.name))).toBe(true);
     const hard = fitToTime(ex("full"), 60, { ...fit, hardRunToday: "Broken Miles" });
-    expect(hard.exercises.some((e) => /calf|copenhagen|rdl|tibialis/i.test(e.name) && !ex("full").includes(e))).toBe(false);
+    expect(hard.exercises.some((e) => /calf|copenhagen|bridge|tibialis/i.test(e.name) && !ex("full").includes(e))).toBe(false);
     expect(hard.notes[0]).toMatch(/after today's Broken Miles/);
     expect(fitToTime(ex("full"), 60, { ...fit, tired: true }).exercises).toHaveLength(ex("full").length);
   });
@@ -33,5 +33,5 @@ describe("fitToTime", () => {
 });
 import { guideFor } from "./exercise-guide";
 it("every extra has a how-to", () => {
-  for (const n of ["Seated calf raise", "Copenhagen plank", "Single-leg RDL (dumbbell)", "Tibialis raise", "Pallof press", "Dead bug", "Side plank"]) expect(guideFor(n).length, n).toBeGreaterThan(0);
+  for (const n of ["Seated calf raise", "Copenhagen plank", "Single-leg glute bridge", "Tibialis raise", "Dead bug", "Side plank"]) expect(guideFor(n).length, n).toBeGreaterThan(0);
 });

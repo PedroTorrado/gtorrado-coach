@@ -24,7 +24,7 @@ export function adjust(w: TodayWorkout, home: StrengthPlan["home"], a: { time: T
   if (a.where === "home" && !w.day.session?.startsWith("home")) notes.push("No gym: swapped to the home version with a band, a step and a backpack.");
   const run = w.day.run;
   const hardRunToday = run && (isQuality(run.kind) || run.kind === "long") ? run.title : null;
-  const fit = fitToTime(ex, a.time, { light, hardRunToday, legsLight: w.planLight, tired: a.feel === "tired", home: a.where === "home" || Boolean(w.day.session?.startsWith("home")) });
+  const fit = fitToTime(ex, a.time, { light, hardRunToday, legsLight: w.planLight, tired: a.feel === "tired", home: a.where === "home" || Boolean(w.day.session?.startsWith("home")), status: w.muscles });
   ex = fit.exercises.map((e) => ({ ...e, target: light ? e.lightTarget : e.target }));
   if (light) {
     const before = ex.length;
@@ -112,6 +112,7 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{e.name}</div>
                   <div className="text-accent text-sm font-medium">{e.target}</div>
+                  {e.inRests && <div className="muted text-xs">Between sets of {e.inRests.toLowerCase()}, same station</div>}
                   {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
                   {e.coach && <div className="text-xs font-medium" style={{ color: "var(--ink)" }}><span className="text-accent">Coach: </span>{e.coach}</div>}
                 </div>

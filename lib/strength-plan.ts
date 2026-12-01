@@ -5,6 +5,7 @@
  * Rule-based for now, so an AI coach can take it over later.
  */
 import { fitToTime, total } from "./workout-time";
+import type { MuscleStatus } from "./muscles";
 import { acceptedOfType } from "./proposals";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -23,7 +24,9 @@ export const SESSION_TITLE: Record<SessionKind, string> = {
 };
 
 /** priority 1 = main lift, 2 = runner-specific (plyos, calves, Copenhagen), 3 = accessory. The pop-up trims by priority. */
-export type Exercise = { name: string; last: string | null; target: string; lightTarget: string; note?: string; coach?: string; priority: 1 | 2 | 3; plyo: boolean };
+export type Exercise = { name: string; last: string | null; target: string; lightTarget: string; note?: string; coach?: string; priority: 1 | 2 | 3; plyo: boolean;
+  /** Done in the rests of this main lift (C4: core moves there before anything is dropped). */
+  inRests?: string };
 export type PlanDay = {
   date: string; mode: DayMode;
   session: SessionKind | null; title: string | null;
@@ -39,6 +42,8 @@ export type TodayWorkout = {
   day: PlanDay; exercises: Exercise[]; why: string[]; minutes: number | null;
   feel: { feel: Feel; reason: string } | null; // suggested from Garmin (today only)
   planLight: boolean; // light because of the run schedule, whatever GT feels like
+  /** Muscle status before this session (set on the Strength page): what the trim protects. */
+  muscles?: MuscleStatus[];
 };
 export type StrengthPlan = {
   today: string; weeks: { start: string; days: PlanDay[] }[]; preview: PlanDay[];
@@ -106,7 +111,7 @@ const HOME: Record<"home-legs" | "home-upper", [string, string][]> = {
   "home-legs": [
     ["Lateral band walks + clamshell", "2 rounds of 12 each side"],
     ["Pogo hops", "3 × 15"],
-    ["Bulgarian split squat (backpack)", "3 × 10 each leg"],
+    ["Backpack step-ups (knee-height step)", "3 × 10 each leg"],
     ["Single-leg glute bridge", "3 × 12 each leg"],
     ["Single-leg calf raise on a step", "3 × 15 each leg, slow down"],
     ["Copenhagen plank", "2 × 30 s each side"],
