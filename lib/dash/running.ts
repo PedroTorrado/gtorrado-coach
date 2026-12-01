@@ -10,6 +10,9 @@ import { byPriority, type Insight } from "../insights";
 import { describe, isQuality } from "../runna";
 import { runKind, workoutNotes } from "../review";
 import { coachReview, type CoachReview } from "../session-review";
+import { ATHLETE } from "../athlete";
+import { readinessOf, standAfter, weekShape, type Readiness } from "../run-coach";
+import { runPhaseOf, type RunPhase } from "../run-objective";
 import type { RunnaSegment } from "@/db/schema";
 import { avg, inWeek, lastWeeks, paceSec, round1, shortDate, weekdayShort } from "../weeks";
 
@@ -47,6 +50,13 @@ export type RunningDash = {
   week: { date: string; title: string; kind: string; plannedKm: number | null; doneKm: number | null; done: boolean; past: boolean }[];
   /** The most recent run in the last 7 days, with the coach's review. */
   lastSession: { date: string; title: string; stats: string; review: CoachReview | null } | null;
+  /** Runna's runs from a week back to two weeks ahead: what the coach reads to explain where a session sits. */
+  plan: PlannedRun[];
+  /** This morning's body: sleep, HRV, readiness. */
+  ready: Readiness | null;
+  phase: RunPhase;
+  /** This week's shape in one line: km, key sessions, easy share. */
+  weekShape: string | null;
 };
 
 const STD = [[5000, "5K"], [10000, "10K"], [21097, "half marathon"], [42195, "marathon"]] as const;
@@ -163,6 +173,10 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
       const km = runs.filter((r) => day(r) === p.date).reduce((t, r) => t + (r.distance_km ?? 0), 0);
       return { date: p.date, title: p.title, kind: p.kind, plannedKm: p.distanceKm, doneKm: km ? round1(km) : null, done: done(p), past: p.date < today };
     }),
+    plan: plan.filter((p) => p.date >= addDays(today, -7)),
+    ready: readinessOf(days.find((x) => x.date === today) ?? null),
+    phase: runPhaseOf(today),
+    weekShape: weekShape(thisWeekPlan),
     lastSession: (() => {
       const a = [...runs].filter((r) => day(r) >= addDays(today, -7) && day(r) <= today && (r.distance_km ?? 0) > 1).sort((x, y) => (y.start_local ?? "").localeCompare(x.start_local ?? ""))[0];
       if (!a) return null;
@@ -196,6 +210,13 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
   if (dash.prediction && london) {
     const weeksLeft = daysBetween(today, london.date) / 7;
     dash.tuneUps = races.filter((r) => r.priority === "B" && !r.name.includes("Cascais") && r.distanceKm > 0).map((r) => tuneUp(dash.prediction!, r, weeksLeft));
+  }
+  // Where the last session leaves GT against the objective, now that the forecast is known.
+  if (dash.lastSession?.review) {
+    const a = [...runs].filter((r) => day(r) === dash.lastSession!.date && (r.distance_km ?? 0) > 1).sort((x, y) => (y.start_local ?? "").localeCompare(x.start_local ?? ""))[0];
+    const p = plan.find((q) => q.date === dash.lastSession!.date) ?? null;
+    if (a) dash.lastSession.review.stand = standAfter({ a, plan: p, kind: runKind(a, p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null), prediction: dash.prediction,
+      weeks: weeks.slice(0, -1), longest: Math.max(0, ...weeks.slice(-6).map((w) => w.longestKm)), peakLongKm: future.peakLongKm });
   }
   dash.notes = runningNotes(dash);
   return dash;
@@ -268,7 +289,12 @@ export function runningNotes(d: RunningDash): Insight[] {
   const recentEasy = d.weeks.slice(-2);
   const share = avg(recentEasy.map((w) => w.easyHardShare));
   const easyHr = avg(recentEasy.map((w) => w.easyHr));
-  if (share !== null) {
+  if (easyHr !== null) {
+    // Against GT's easy ceiling from threshold HR: Garmin's max-HR zones call most of GT's easy running zone 3.
+    out.push(easyHr > ATHLETE.easyCeil
+      ? { code: "run-easy-too-hard", level: "watch", text: `Easy runs averaged HR ${Math.round(easyHr)} over the last 2 weeks, above your easy ceiling of about ${ATHLETE.easyCeil}. Slow these down so the tempo and long runs land fresh.` }
+      : { code: "run-easy-ok", level: "good", text: `Easy runs are staying easy: average HR ${Math.round(easyHr)} over the last 2 weeks, under your ceiling of about ${ATHLETE.easyCeil}.` });
+  } else if (share !== null) {
     out.push(share > 0.3
       ? { code: "run-easy-too-hard", level: "watch", text: `${Math.round(share * 100)}% of your easy-run time in the last 2 weeks was zone 3 or higher${easyHr ? ` (avg HR ${Math.round(easyHr)})` : ""}. Slow these down so the tempo and long runs land fresh.` }
       : { code: "run-easy-ok", level: "good", text: `Easy runs are staying easy: ${Math.round((1 - share) * 100)}% of the time in zones 1-2.` });

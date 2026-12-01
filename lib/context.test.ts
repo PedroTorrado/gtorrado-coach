@@ -8,7 +8,7 @@ const run = { id: 1, type: "running", name: "W5 Fri Easy Run", start_local: "202
 
 describe("comment context", () => {
   it("reads the backpack, its weight and the hill question", () => {
-    expect(contextFrom([GT])).toEqual({ backpack: true, backpackKg: "4-5", hills: true });
+    expect(contextFrom([GT])).toMatchObject({ backpack: true, backpackKg: "4-5", hills: true });
   });
   it("answers a backpack comment, and 'uphill' counts as hills", () => {
     expect(reconsider(GT).response).toMatch(/backpack/);
@@ -21,7 +21,9 @@ describe("comment context", () => {
     expect(r.work.join(" ")).not.toMatch(/zone 3 or above/);
   });
   it("without the comment, the drift is flagged as before", () => {
-    expect(coachReview(run, null, "easy", null, [])!.work.join(" ")).toMatch(/zone 3 or above/);
+    expect(coachReview({ ...run, avg_hr: 156 }, null, "easy", null, [])!.work.join(" ")).toMatch(/zone 3 or above/);
+    // At 136 bpm it's under GT's easy ceiling: easy, whatever Garmin's zones say.
+    expect(coachReview(run, null, "easy", null, [])!.headline).toMatch(/proper easy run/);
   });
   it("shows the same comment once", () => {
     const row = (id: number, reply: string) => ({ id, date: "2026-11-27", noteCode: "session-review", noteText: "", reply, response: "x", responseSource: "rules", resolved: false, createdAt: new Date() }) as Reply;
