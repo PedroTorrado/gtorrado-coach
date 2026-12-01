@@ -6,7 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { asc, eq, sql as dsql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { MODELS } from "@/lib/env";
-import { anthropic, logUsage } from "@/lib/llm";
+import { anthropic, logUsage } from "./llm";
 import { getToday, todayAsText } from "@/lib/today";
 import { systemPrompt } from "./prompt";
 import { recentNotes, runTool, TOOLS } from "./tools";

@@ -250,7 +250,11 @@ export function DayPlanCard({ onPick }: { onPick?: OnPick }) {
           {!only && (
             <>
               <ul className="muted space-y-1 text-sm">{plan.notes.map((n) => <li key={n}>{n}</li>)}</ul>
-              <p className="text-sm font-medium tabular-nums">Plan total: ~{plan.totals.carbsG} g carbs · ~{plan.totals.proteinG} g protein</p>
+              <p className="text-sm font-medium tabular-nums">Plan total: ~{plan.totals.carbsG} g carbs · ~{plan.totals.proteinG} g protein
+                <span className={`block text-xs font-normal ${plan.fit.within ? "muted" : "text-bad"}`}>
+                  Target {plan.fit.carbsTarget} g carbs and {plan.proteinG[0]}-{plan.proteinG[1]} g protein: {plan.fit.carbsOff === 0 ? "on target" : `${Math.abs(Math.round(plan.fit.carbsOff * 100))}% ${plan.fit.carbsOff > 0 ? "over" : "under"}`}{plan.fit.within ? ", within 5%" : ""}.
+                </span>
+              </p>
             </>
           )}
           {only && rows.length === 0 && <p className="muted text-sm">{only === "pre-run" ? "No run that needs fuelling before it today. Easy runs under 75 min are fine fasted." : "Nothing to plan for that meal."}</p>}
@@ -272,7 +276,7 @@ function PlanRowView({ row, open, onPick }: { row: PlanRow; open: boolean; onPic
     <li className="space-y-1.5 border-t line pt-3 first:border-0 first:pt-0">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-semibold">{row.label} <span className="muted text-xs font-normal">{row.when}</span></span>
-        <span className="muted shrink-0 text-xs tabular-nums">{row.logged.length ? "logged" : `~${row.carbsG} g C · ${row.proteinG} g P`}</span>
+        <span className="muted shrink-0 text-xs tabular-nums">{row.logged.length ? "logged" : `~${(row.options[0]?.carbsG ?? row.carbsG) + row.extras.reduce((a, e) => a + e.carbsG, 0)} g C · ${(row.options[0]?.proteinG ?? row.proteinG) + row.extras.reduce((a, e) => a + e.proteinG, 0)} g P`}</span>
       </div>
       {row.logged.length > 0 ? (
         <p className="text-good text-sm">✓ {row.logged.map((m) => m.title).join(", ")}</p>
@@ -288,6 +292,7 @@ function PlanRowView({ row, open, onPick }: { row: PlanRow; open: boolean; onPic
               </li>
             ))}
           </ul>
+          {row.extras.length > 0 && <p className="text-sm"><span className="text-accent font-medium">To hit the day: </span>{row.extras.map((e) => e.label.replace(/^\+\s*/, "")).join(", ")}</p>}
           {row.options.length > 1 && !more && <button type="button" onClick={() => setMore(true)} className="text-accent text-xs font-medium">{row.options.length - 1} more options</button>}
           {row.options.length === 0 && <p className="muted text-sm">Nothing in your menu fits yet. Add your usual {row.label.toLowerCase()} with &quot;Save to my menu&quot;.</p>}
         </>

@@ -6,7 +6,10 @@ import { daySummaries, type DaySummary } from "../garmin";
 import { byPriority, type Insight } from "../insights";
 import { avg, round1, shortDate, weekdayShort } from "../weeks";
 
-export const SLEEP_TARGET_H = 7.5;
+import { DEFAULT_TARGETS } from "../targets";
+
+/** The sleep target lives in settings (lib/targets.ts); this is its default, for the Life chart. */
+export const SLEEP_TARGET_H = DEFAULT_TARGETS.sleepH;
 
 type Pt = { date: string; label: string; value: number | null };
 export type LifeDash = {
@@ -49,9 +52,9 @@ export function lifeNotes(d: LifeDash): Insight[] {
   const out: Insight[] = [];
   if (d.s7.sleep !== null) {
     const debt = round1((SLEEP_TARGET_H - d.s7.sleep) * 7);
-    if (d.s7.sleep < 6.5) out.push({ code: "life-sleep-low", level: "act", text: `Averaging ${d.s7.sleep} h of sleep this week, ${debt} h less over the week than ${SLEEP_TARGET_H} h a night would give. Sleep is when the training turns into fitness: aim for lights out 30 min earlier for the next few nights.` });
-    else if (d.s7.sleep < 7) out.push({ code: "life-sleep-short", level: "watch", text: `Averaging ${d.s7.sleep} h of sleep this week (target ${SLEEP_TARGET_H} h). Protect the nights before the long run and quality days.` });
-    else out.push({ code: "life-sleep-ok", level: "good", text: `Sleeping ${d.s7.sleep} h a night on average this week.` });
+    if (d.s7.sleep < 6.5) out.push({ code: "life-sleep-low", level: "act", text: `Averaging ${d.s7.sleep} h of sleep over the last 7 nights, ${debt} h less over the week than ${SLEEP_TARGET_H} h a night would give. Sleep is when the training turns into fitness: aim for lights out 30 min earlier for the next few nights.` });
+    else if (d.s7.sleep < SLEEP_TARGET_H - 0.2) out.push({ code: "life-sleep-short", level: "watch", text: `Averaging ${d.s7.sleep} h of sleep over the last 7 nights (target ${SLEEP_TARGET_H} h). Protect the nights before the long run and quality days.` });
+    else out.push({ code: "life-sleep-ok", level: "good", text: `Sleeping ${d.s7.sleep} h a night over the last 7 nights.` });
   }
   if (d.s7.hrv !== null && d.s28.hrv !== null) {
     const diff = round1(d.s7.hrv - d.s28.hrv);

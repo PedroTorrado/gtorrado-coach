@@ -1,12 +1,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { gte, sql as dsql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { MODELS } from "./env";
+import { MODELS } from "../env";
 
-/** Claude is optional: without ANTHROPIC_API_KEY the chat shows "coming soon" and the briefing is built by rules. */
-export function aiEnabled(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
-}
+export { aiEnabled } from "./flag";
 
 let client: Anthropic | null = null;
 export function anthropic(): Anthropic {

@@ -41,6 +41,7 @@ export default async function Strength() {
     for (const w of ws) {
       const st = muscleStatus([...done, ...planned], w.day.date, phase);
       const p = planFromHistory(w.exercises.map((e) => e.name), st, pain);
+      w.muscles = st;
       w.why.unshift(...p.lines);
       for (const e of w.exercises) if (p.notes[e.name]) e.coach = p.notes[e.name];
       planned.push({ date: w.day.date, exercises: w.exercises.map((e) => ({ name: e.name, sets: Number(e.target.match(/(\d+)\s*(x|rounds)/)?.[1]) || 2 })) });

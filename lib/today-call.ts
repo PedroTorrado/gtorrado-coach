@@ -4,7 +4,7 @@ import { range } from "./nutrition";
 
 export type TodayCall = { tone: "go" | "easy" | "rest"; headline: string; run: string; gym: string; fuel: string };
 
-export function todayCall(t: Pick<TodayData, "runs" | "strength" | "flags" | "nutrition" | "todaysActivities">): TodayCall {
+export function todayCall(t: Pick<TodayData, "runs" | "strength" | "flags" | "nutrition" | "todaysActivities"> & Partial<Pick<TodayData, "call">>): TodayCall {
   const stop = t.flags.some((f) => f.level === "stop");
   const warn = t.flags.some((f) => f.level === "warn");
   const run = t.runs[0];
@@ -32,5 +32,7 @@ export function todayCall(t: Pick<TodayData, "runs" | "strength" | "flags" | "nu
     : run?.kind === "long" ? "Long run day. Fuel well beforehand and keep it conversational."
     : run ? "Easy day. Keep it truly easy so the next key session lands."
     : "Rest day from running. Let the legs absorb the week.";
+  // The coach engine's headline wins when there is one (lib/coach/rules headline()).
+  if (t.call) return { tone: t.call.tone, headline: t.call.text, run: runLine, gym: gymLine, fuel };
   return { tone: stop ? "rest" : warn ? "easy" : "go", headline, run: runLine, gym: gymLine, fuel };
 }

@@ -3,7 +3,8 @@ import { db, schema } from "@/db";
 import { ActionButton, PushToggle } from "@/components/actions";
 import { lastSync } from "@/lib/garmin";
 import { hasRefreshToken } from "@/lib/google";
-import { aiEnabled, monthCost } from "@/lib/llm";
+import { aiEnabled } from "@/lib/ai/flag";
+import { monthCost } from "@/lib/ai/llm";
 import { getSetting } from "@/lib/settings";
 import { calendarStatus } from "@/lib/strength-calendar";
 

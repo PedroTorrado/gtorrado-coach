@@ -1,5 +1,7 @@
 // The running coach's reasoning, rule-based: why Runna planned a session, how to run and fuel it (GT runs before work),
 // and where a finished run leaves GT against the London objective. The same inputs can go to the AI coach later.
+import { fitnessMetrics } from "./metrics/defs";
+import { DEFAULT_TARGETS, type MarathonTier } from "./targets";
 import type { RunnaSegment } from "@/db/schema";
 import type { ActivitySummary, DaySummary } from "./garmin";
 import { addDays, planWeek } from "./dates";
@@ -100,7 +102,7 @@ export function readinessOf(d: DaySummary | null | undefined): Readiness | null 
 }
 
 /** Pure: how to run and fuel this session, before work. `today` decides whether this morning's readiness applies. */
-export function preRunTips(s: Session, today: string, ready: Readiness | null): string[] {
+export function preRunTips(s: Session, today: string, ready: Readiness | null, sleepTargetH = DEFAULT_TARGETS.sleepH): string[] {
   const out: string[] = [];
   const main = mainBlock(s);
   const long = s.kind === "long", quality = isQuality(s.kind), mins = totalMin(s);
@@ -129,7 +131,7 @@ export function preRunTips(s: Session, today: string, ready: Readiness | null): 
     if (hrvBad) out.push(`Your HRV is ${ready.hrv} this morning, a sign your body is still under stress. Do the warm-up and decide: if the legs or breathing feel off, swap it for an easy run and move this session in Runna.`);
     else if (low) out.push(`Readiness is ${ready.score ?? "low"}${ready.sleepH ? ` after ${ready.sleepH.toFixed(1)} h of sleep` : ""}, but HRV is balanced, so the session stays on. If the legs are heavy after the warm-up, run the reps at the slow end or drop the last one. Missing a rep costs nothing; digging a hole costs a week.`);
   } else if (ready && s.date === addDays(today, 1) && ready.sleepH !== null && ready.sleepH < 7 && (quality || long)) {
-    out.push(`Tonight: aim for 8 hours in bed (last night was ${ready.sleepH.toFixed(1)} h), and carbs at dinner.`);
+    out.push(`Tonight: aim for ${sleepTargetH.toFixed(1)} h asleep (last night was ${ready.sleepH.toFixed(1)} h), and carbs at dinner.`);
   }
   return out;
 }
@@ -150,10 +152,11 @@ export function decoupling(laps: { distance_km?: number | null; pace?: string | 
 export type StandInput = {
   a: ActivitySummary; plan: Session | null; kind: string; prediction: Prediction | null;
   weeks: { easyPaceSec: number | null; easyHr: number | null }[]; longest: number; peakLongKm: number | null;
+  tiers?: MarathonTier[];
 };
 
 /** Pure: where this run leaves GT against the objective. */
-export function standAfter({ a, plan, kind, prediction: p, weeks, longest, peakLongKm }: StandInput): string[] {
+export function standAfter({ a, plan, kind, prediction: p, weeks, longest, peakLongKm, tiers = DEFAULT_TARGETS.marathon }: StandInput): string[] {
   const out: string[] = [];
   const dc = num(a.decoupling), rpe = num(a.rpe);
   if (isQuality(kind) && kind !== "race" && plan) {
@@ -165,10 +168,11 @@ export function standAfter({ a, plan, kind, prediction: p, weeks, longest, peakL
       const z = (a.hr_zones ?? {}) as Record<string, number>;
       const strained = (z.z5_min ?? 0) > ((z.z4_min ?? 0) + (z.z5_min ?? 0)) * 0.55;
       const v = workoutVdot({ title: "", date: "", repKm: main.km, reps: main.done, pace: med, strained });
-      const need = p.needVdot - 1;
-      out.push(`Reps like these (${dist(main.km)} at ${fmt(med)}) are what a runner with a fitness score of about ${v.toFixed(0)} runs. Your score today is ${p.fitnessToday.toFixed(1)} and sub-2:50 needs about ${need.toFixed(1)} on race day${strained ? ". Most of it was in zone 5, so I count it a point lower: controlled reps tell me more than all-out ones" : ""}.`);
-      out.push(v >= need ? "That's already goal-level evidence: the job now is to keep stacking sessions like this, and build the endurance to use it for 42 km."
-        : `${(need - v).toFixed(1)} points to find, and the plan should add about ${p.gain.toFixed(1)} by April${p.fitnessToday + p.gain >= need ? ", so you're on course" : ""}.`);
+      // One definition of the fitness gap (lib/metrics): required minus today's fitness, from the same rounded figures.
+      const fit = fitnessMetrics(p, tiers), goal = fit.tiers.find((t) => t.key === "goal")!;
+      out.push(`Reps like these (${dist(main.km)} at ${fmt(med)}) count as fitness ${v.toFixed(1)} on their own, one of the inputs to today's ${fitnessMetrics(p, tiers).today.toFixed(1)}${strained ? ". Most of it was in zone 5, so I count it a point lower: controlled reps tell me more than all-out ones" : ""}.`);
+      out.push(goal.gapToday <= 0 ? `Your fitness is ${fit.today.toFixed(1)}, already the ${goal.required.toFixed(1)} sub-${hm(goal.secs)} needs. Now build the endurance to hold it for 42 km.`
+        : `Your fitness is ${fit.today.toFixed(1)} today; sub-${hm(goal.secs)} needs ${goal.required.toFixed(1)}: ${goal.gapToday.toFixed(1)} to find. The plan should add about ${fit.gain.toFixed(1)} by April${goal.gapRaceDay <= 0 ? ", so you're on course" : ""}.`);
     }
   } else if (kind === "long") {
     const block = plan ? mainBlock(plan) : null;

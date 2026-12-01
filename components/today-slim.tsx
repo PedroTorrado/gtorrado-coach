@@ -107,16 +107,17 @@ const DOT_T: Record<Tone, string> = { good: "bg-good", ok: "bg-warn", bad: "bg-b
 
 /** Recovery in one line, colour-coded, opening to the full morning briefing. */
 export function BriefingRow({ t, text, open = false }: { t: TodayData; text: string; open?: boolean }) {
-  const r = t.readiness;
+  // Every figure and colour from the metrics service: last night vs the sleep target, HRV and resting HR vs the 60-day baseline.
+  const m = t.metrics;
   const items: { label: string; value: string; tone: Tone }[] = [];
-  if (r?.sleepH != null) items.push({ label: "Sleep", value: `${r.sleepH.toFixed(1)} h`, tone: r.sleepH >= 7 ? "good" : r.sleepH >= 6 ? "ok" : "bad" });
-  if (r?.hrv.now != null) {
-    const lo = r.hrvBaselineLow, hi = r.hrvBaselineHigh;
-    items.push({ label: "HRV", value: `${r.hrv.now}`, tone: lo == null ? "ok" : r.hrv.now >= lo ? "good" : r.hrv.now >= lo * 0.93 ? "ok" : "bad" });
+  if (m.sleep.lastNightH != null) items.push({ label: "Sleep", value: `${m.sleep.lastNightH.toFixed(1)} h`, tone: m.sleep.lastNightH >= m.sleep.targetH ? "good" : m.sleep.lastNightH >= 6 ? "ok" : "bad" });
+  if (m.hrv.today != null) {
+    const { baseline: b, swc } = m.hrv;
+    items.push({ label: "HRV", value: `${m.hrv.today}`, tone: b == null || swc == null ? "ok" : m.hrv.today >= b - swc ? "good" : m.hrv.daysOff >= 3 ? "bad" : "ok" });
   }
-  if (r?.rhr.now != null) {
-    const base = r.rhr.avg28;
-    items.push({ label: "RHR", value: `${r.rhr.now}`, tone: base == null ? "ok" : r.rhr.now <= base + 1 ? "good" : r.rhr.now <= base + 4 ? "ok" : "bad" });
+  if (m.rhr.today != null) {
+    const b = m.rhr.baseline;
+    items.push({ label: "RHR", value: `${m.rhr.today}`, tone: b == null ? "ok" : m.rhr.today < b + 3 ? "good" : m.rhr.today < b + 5 ? "ok" : "bad" });
   }
   return (
     <details className="card group !py-3" open={open}>

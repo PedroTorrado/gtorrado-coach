@@ -55,13 +55,15 @@ export type PredictInput = {
 export type Workout = { title: string; date: string; repKm: number; reps: number; pace: number; strained: boolean };
 export type Evidence = { label: string; vdot: number; weight?: number };
 export type Prediction = {
-  now: [number, number]; end: [number, number]; nowMid: number; endMid: number; vdot: number; basis: string[]; goal: number; needVdot: number; vo2max: number | null;
+  now: [number, number]; end: [number, number]; nowMid: number; endMid: number; vdot: number; basis: string[]; goal: number; /** Fitness (VDOT) sub-2:50 needs on race day. */ needVdot: number; vo2max: number | null;
   evidence: Evidence[]; fitnessToday: number; gain: number; gainWhy: string; endBasis: string[];
   checkpoint: { name: string; date: string; target: number; result: number | null; now: number; onDay: [number, number]; onDayMid: number } | null;
   /** What drives the after-the-plan estimate, and how many seconds each would take off at its best. */
   levers: { key: "consistency" | "long" | "quality" | "sleep"; label: string; kind: "gain" | "risk" | "ok"; value: string; secs: number; how: string }[];
   /** Training paces (s/km) for today's fitness, Daniels-style. */
   paces: { key: "E" | "M" | "T" | "I"; label: string; range: [number, number] }[];
+  /** Race-day endurance cost (share slower than the VDOT time) the after-the-plan forecast uses. */
+  endEndurance: number;
 };
 
 /** Speed (m/min) at which running costs the given VO2 (inverse of cost). */
@@ -105,7 +107,7 @@ export function predictMarathon(input: PredictInput): Prediction | null {
   // then the gain the plan should bring, scaled by consistency, the plan's volume and sleep.
   const evidence: Evidence[] = [];
   const vPeak = Math.max(x.vo2max ?? 0, x.vo2Peak ?? 0) || null;
-  if (vPeak) evidence.push({ label: `Garmin VO2 max ${vPeak.toFixed(0)}${x.vo2Peak && x.vo2max !== null && x.vo2Peak > x.vo2max + 0.4 ? ` (best in 8 weeks; ${x.vo2max.toFixed(1)} today, commutes pull it down)` : ""}`, vdot: vPeak - 1 });
+  if (vPeak) evidence.push({ label: x.vo2Peak && x.vo2max !== null && x.vo2Peak > x.vo2max + 0.4 ? `Garmin VO2 max ${x.vo2max.toFixed(1)} today; the forecast uses the 8-week best, ${vPeak.toFixed(1)} (backpack commutes pull the latest down)` : `Garmin VO2 max ${vPeak.toFixed(1)}`, vdot: vPeak - 1 });
   const ws = (x.workouts ?? []).map((w) => ({ w, v: workoutVdot(w) }));
   if (ws.length) {
     const best = [...ws].sort((a, b) => b.v - a.v)[0].w;
@@ -153,7 +155,7 @@ export function predictMarathon(input: PredictInput): Prediction | null {
     { key: "quality", label: "Quality sessions", kind: strained ? "gain" : "ok", value: ws.length ? `${ws.length} in 6 weeks${lastQ ? `, last: ${lastQ.title} at ${paceStr(lastQ.pace)}/km` : ""}${strained ? `; ${strained} run mostly in zone 5` : ""}` : "none with laps yet", secs: qualityGain,
       how: strained ? "Run the reps on pace and under control, not flat out: a session mostly in zone 5 counts for less." : "Reps on pace and under control. These count for 40% of your fitness score." },
     { key: "sleep", label: "Sleep", kind: sleepF < 1 ? "gain" : "ok", value: x.sleepH ? `${x.sleepH.toFixed(1)} h a night over 2 weeks` : "no data", secs: saves(1, sleepF),
-      how: "Fitness gains land while you sleep. 7 h+ a night gets the full benefit." },
+      how: "Fitness gains land while you sleep. 7.5 h asleep a night gets the full benefit." },
   ];
   const endBasis = [
     ...evidence.map((e) => `${e.label}: fitness ${e.vdot.toFixed(1)}`),
@@ -179,5 +181,5 @@ export function predictMarathon(input: PredictInput): Prediction | null {
     return { name: x.checkpoint!.name, date: x.checkpoint!.date, target: raceTime(hi - after, 21097.5), result: x.checkpoint!.resultSeconds ?? null,
       now: raceTime(fitnessToday, 21097.5) * 1.01, onDayMid, onDay: [onDayMid - 90, onDayMid + 90] as [number, number] };
   })() : null;
-  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max, evidence, fitnessToday, gain, gainWhy, endBasis, checkpoint: cp, levers, paces: trainingPaces(fitnessToday) };
+  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi, vo2max: x.vo2max, evidence, fitnessToday, gain, gainWhy, endBasis, checkpoint: cp, levers, paces: trainingPaces(fitnessToday), endEndurance: eEnd };
 }

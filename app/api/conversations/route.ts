@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { splitChoices } from "@/lib/coach/run";
+import { splitChoices } from "@/lib/ai/chat";
 
 /** ?id=N → that conversation's visible messages; otherwise the 20 most recent conversations. */
 export async function GET(req: NextRequest) {

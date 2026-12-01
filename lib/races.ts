@@ -90,8 +90,8 @@ export function tuneUp(p: Prediction, race: Race, weeksLeft: number): TuneUp {
     race,
     now: raceTime(p.fitnessToday, m) * BLOCK,
     onDay: raceTime(p.fitnessToday + before, m) * BLOCK,
-    onTrack: raceTime(p.needVdot - 1 - (p.gain - before), m) * BLOCK,
-    goal: raceTime(p.needVdot - 1, m),
+    onTrack: raceTime(p.needVdot - (p.gain - before), m) * BLOCK,
+    goal: raceTime(p.needVdot, m),
     targetMarathon: t ? [raceTime(vdotFrom(m, t.timeLo)), raceTime(vdotFrom(m, t.timeHi))] : null,
   };
 }

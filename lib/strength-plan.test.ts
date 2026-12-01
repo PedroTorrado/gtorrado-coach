@@ -172,3 +172,28 @@ describe("saved weeks", () => {
     }
   });
 });
+
+describe("loads earned from history (C5)", () => {
+  const FULL = "🏋️ Full body\n\n• Hip Thrust (Machine): 60×10, 80×8, 80×10, 80×10\n• Bench Press (Barbell): 60×12, 70×8, 80×5, 70×8\n\n— synced by hevy2garmin";
+  const hist = [
+    { id: 1, name: "Lower", type: "strength_training", start_local: "2026-11-23 18:00", description: LOWER },
+    { id: 2, name: "Full body", type: "strength_training", start_local: "2026-11-26 18:00", description: FULL },
+  ] as unknown as Parameters<typeof todayWorkout>[1];
+  const wk = (k: "lower" | "full") => {
+    const d = week({ 0: "gym", 3: "gym" }).find((x) => x.session)!;
+    return { ...d, date: "2026-12-02", session: k };
+  };
+  it("hip thrust 4x8 @ 85 (not the template's 100), bench top set 82.5, with the reasoning", () => {
+    const w = todayWorkout(wk("full"), hist)!;
+    const ht = w.exercises.find((e) => /hip thrust/i.test(e.name))!;
+    expect(ht.target).toBe("4x8 @ 85");
+    expect(ht.rx).toBe("Last: 80×10 → today 4×8 @ 85 (+5 kg).");
+    const bench = w.exercises.find((e) => /bench/i.test(e.name))!;
+    expect(bench.target).toMatch(/^3 rounds: 1x4-5 @ 82\.5 \+ 2x6 @ 77\.5/);
+  });
+  it("squat 82.5 after 80×5, but held at 80 after a session GT called heavy", () => {
+    expect(todayWorkout(wk("lower"), hist)!.exercises.find((e) => /squat/i.test(e.name))!.target).toBe("3x5 @ 82.5");
+    const held = todayWorkout(wk("lower"), hist, undefined, undefined, [], { "2026-11-23": { rpe: 8, heavy: true, pain: false } })!;
+    expect(held.exercises.find((e) => /squat/i.test(e.name))!.target).toBe("3x5 @ 80");
+  });
+});

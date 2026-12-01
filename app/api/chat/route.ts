@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { newConversation, runTurn } from "@/lib/coach/run";
-import { aiEnabled } from "@/lib/llm";
+import { newConversation, runTurn } from "@/lib/ai/chat";
+import { aiEnabled } from "@/lib/ai/flag";
 
 export const maxDuration = 300;
 

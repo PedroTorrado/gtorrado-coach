@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { Chat } from "@/components/chat";
-import { aiEnabled } from "@/lib/llm";
+import { aiEnabled } from "@/lib/ai/flag";
 
 export const dynamic = "force-dynamic";
 

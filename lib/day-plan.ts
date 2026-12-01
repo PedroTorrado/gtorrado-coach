@@ -10,6 +10,8 @@ import { activities, daySummaries, type ActivitySummary, type DaySummary } from 
 import { mealsOn, menu as loadMenu } from "./meals";
 import { slotLabel, type Meal, type MealSlot, type MenuItem } from "./meals-list";
 import { dayType, targets, type DayType } from "./nutrition";
+import { fitDay, type Extra } from "./food/fit";
+import { DEFAULT_TARGETS } from "./targets";
 
 export type PlanSlot = "pre-run" | "breakfast" | "lunch" | "snack" | "dinner";
 
@@ -19,7 +21,9 @@ export type PlanRow = {
   carbsG: number; proteinG: number;
   why: string[];
   logged: Pick<Meal, "title" | "carbsG" | "proteinG">[]; // already eaten for this meal today
-  options: MenuItem[]; // best first
+  options: MenuItem[]; // best first (the first is the one the plan total counts)
+  /** Portions added or taken away so the day adds up (N3), e.g. "+1 fist of rice, pasta or potatoes". */
+  extras: Extra[];
 };
 
 export type DayPlan = {
@@ -27,7 +31,9 @@ export type DayPlan = {
   notes: string[]; // the "why" for the whole day
   rows: PlanRow[];
   duringRun: string | null; // gels and drinks for a long run
-  totals: { carbsG: number; proteinG: number }; // plan total if GT eats the first option (or what's logged)
+  totals: { carbsG: number; proteinG: number }; // plan total if GT eats the first option + extras (or what's logged)
+  /** How the plan total compares with the day's target (N3: within ±5%). */
+  fit: { carbsTarget: number; carbsOff: number; within: boolean };
 };
 
 export type PlanInput = {
@@ -39,6 +45,7 @@ export type PlanInput = {
   history: { date: string; target: number; carbsG: number; mealsWithCarbs: number; titles: string[] }[]; // last 14 days
   weightChangeKg: number | null; // last week vs three weeks before
   menu: MenuItem[];
+  proteinG?: [number, number];
 };
 
 const r5 = (v: number) => Math.max(0, Math.round(v / 5) * 5);
@@ -85,12 +92,13 @@ export function buildDayPlan(x: PlanInput): DayPlan {
       key: "pre-run", label: "Before the run", when: run.kind === "long" ? "45-60 min before" : "~30 min before",
       logSlot: "fuel", carbsG: preCarbs, proteinG: 0, logged: loggedBy("fuel"),
       why: [run.kind === "long" ? `${run.title}: a bigger carb breakfast 45-60 min before, low in fat and fibre.` : `${run.title}: fast carbs about 30 minutes before, low in fat.`],
-      options: [],
+      options: [], extras: [],
     });
   }
 
   // Spread what's left over the four meals, using actual numbers for meals already logged.
-  const target = Math.round(x.carbsG[0] * bias);
+  // The middle of the day's range (e.g. 375-400 g on an easy day), nudged by the history above.
+  const target = Math.round(((x.carbsG[0] + x.carbsG[1]) / 2) * bias);
   const mains = ["breakfast", "lunch", "snack", "dinner"] as const;
   const loggedCarbs = mains.reduce((s, k) => s + loggedBy(k).reduce((a, m) => a + (m.carbsG ?? 0), 0), 0) + loggedBy("fuel").reduce((a, m) => a + (m.carbsG ?? 0), 0);
   const open = mains.filter((k) => loggedBy(k).length === 0);
@@ -118,7 +126,7 @@ export function buildDayPlan(x: PlanInput): DayPlan {
       why.push(preLong ? "The night before the long run: your biggest carb meal, simple and low in fibre." : x.type === "quality" || longToday ? "Big day: 2-3 fists of starch." : "1-2 fists of starch.");
     }
     if (logged.length) why.length = 0;
-    rows.push({ key: k, label: slotLabel(k), when, logSlot: k, carbsG: carbs, proteinG: protein, why, logged, options: [] });
+    rows.push({ key: k, label: slotLabel(k), when, logSlot: k, carbsG: carbs, proteinG: protein, why, logged, options: [], extras: [] });
   }
 
   // Pick from the menu for each row still to eat.
@@ -131,12 +139,16 @@ export function buildDayPlan(x: PlanInput): DayPlan {
     ? `During ${run.title}: a gel every ~35 min (about ${Math.max(1, Math.floor((run.durationMin ?? 90) / 35))} gels, ~40 g carbs each) and an electrolyte tab in 400-600 ml of water an hour. Practise what you'll use on race day.`
     : null;
 
-  const sum = (f: (r: PlanRow) => number) => rows.reduce((s, r) => s + f(r), 0);
-  const totals = {
-    carbsG: sum((r) => (r.logged.length ? r.carbsG : r.options[0]?.carbsG ?? r.carbsG)),
-    proteinG: sum((r) => (r.logged.length ? r.proteinG : r.options[0]?.proteinG ?? r.proteinG)),
-  };
-  return { date: x.date, typeLabel: x.typeLabel, carbsG: x.carbsG, proteinG: [130, 150], notes, rows, duringRun, totals };
+  // Make the day add up (±5% of the carb target, protein in range): best combination of options, then portions.
+  const protein = x.proteinG ?? DEFAULT_TARGETS.proteinG;
+  const fit = fitDay(rows.map((r) => ({ key: r.key, logged: r.logged.length > 0, carbsG: r.carbsG, proteinG: r.proteinG, options: r.options })), target, protein);
+  rows.forEach((r, i) => {
+    const j = fit.choice[i];
+    if (j > 0) r.options = [r.options[j], ...r.options.filter((_, k) => k !== j)];
+    r.extras = fit.extras.filter((e) => e.row === r.key);
+  });
+  return { date: x.date, typeLabel: x.typeLabel, carbsG: x.carbsG, proteinG: protein, notes, rows, duringRun, totals: fit.totals,
+    fit: { carbsTarget: target, carbsOff: fit.carbsOff, within: fit.within } };
 }
 
 /** The 3 menu items that best fit a row, with GT's habits and the day's rules applied. */
@@ -208,6 +220,6 @@ export async function getDayPlan(today = londonDate()): Promise<DayPlan> {
     gymToday: gym.length > 0 || gymDone,
     meals, history,
     weightChangeKg: now !== null && then !== null ? Math.round((now - then) * 10) / 10 : null,
-    menu,
+    menu, proteinG: t.proteinG,
   });
 }

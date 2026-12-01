@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LoggedView } from "@/lib/strength-log-load";
 import type { CheckIn, Review } from "@/lib/strength-log";
+import { NoteComposer } from "./note-composer";
 
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 const ARROW = { up: { t: "↑", c: "text-good" }, same: { t: "=", c: "muted" }, down: { t: "↓", c: "text-warn" }, new: { t: "•", c: "muted" } } as const;
@@ -34,7 +35,7 @@ export function DoneSheet({ v, onClose }: { v: LoggedView; onClose: () => void }
   const s = v.session;
   const [c, setC] = useState<CheckIn>(v.checkIn);
   const [review, setReview] = useState<Review>(v.review);
-  const [notes, setNotes] = useState(v.checkIn.notes);
+  const notes = v.checkIn.notes;
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const seq = useRef(0);
   const questionsRef = useRef<HTMLDivElement>(null);
@@ -132,15 +133,8 @@ export function DoneSheet({ v, onClose }: { v: LoggedView; onClose: () => void }
             )}
           </div>
           <Choice label="Did you finish the session?" value={c.finished} onChange={(x) => set("finished", x)} options={[["all", "All of it"], ["most", "Most"], ["short", "Cut short"]]} />
-          <div className="space-y-2">
-            <label htmlFor={`notes-${s.date}`} className="text-sm font-medium">Notes for Claudio</label>
-            <textarea id={`notes-${s.date}`} value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
-              placeholder="Anything the coach should know: swapped an exercise, gym was busy, short on sleep, a lift that felt off…"
-              className="w-full rounded-xl border line p-2.5 text-sm" />
-            <button type="button" onClick={() => save({ ...c, notes })} disabled={notes.trim() === c.notes.trim() || state === "saving"}
-              className="bg-accent rounded-full px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">Save note</button>
-            {review.reply && c.notes.trim() && <p className="text-sm"><span className="muted text-xs">Coach: </span>{review.reply}</p>}
-          </div>
+          {c.notes.trim() && <p className="text-sm"><span className="muted text-xs">Earlier note: </span>{c.notes}</p>}
+          <NoteComposer date={s.date} sessionRef={`strength:${s.date}`} planned={v.planned} done={v.loggedNames} suggestedSwap={v.suggestedSwap} initial={v.notes} />
           <p className="muted text-xs">Your answers shape this review and your next session. Stop if anything hurts sharply. Not medical advice.</p>
         </section>
       </div>

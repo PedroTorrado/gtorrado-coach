@@ -1,14 +1,19 @@
 // Fit a strength session to the time GT has. The plan's session is the 45-minute base:
 // 30 minutes drops the least important work, 60+ adds runner-specific extras that suit the day.
 import type { Exercise } from "./strength-plan";
+import type { MuscleStatus } from "./muscles";
+import { coreIntoRests, dropOrder, dropReason, shortNote, type Scored } from "./strength/priority";
 
-export type Fit = { light: boolean; hardRunToday: string | null; legsLight: boolean; tired: boolean; home?: boolean };
+export type Fit = { light: boolean; hardRunToday: string | null; legsLight: boolean; tired: boolean; home?: boolean;
+  /** Muscles over the last 7 days (lib/muscles.ts): decides what goes first when time is short. */
+  status?: MuscleStatus[] };
 
 const num = (s: string, re: RegExp) => { const m = s.match(re); return m ? Number(m[1]) : null; };
 
 /** Rough minutes for one exercise row, rests included. */
 export function estimateMin(e: Exercise, target = e.target): number {
   if (/warm/i.test(e.name)) return 5;
+  if (e.inRests) return 1; // done in the rests of a main lift: only the walk to the bar
   if (/skip/i.test(target)) return 0;
   if (/ankle primer/i.test(e.name)) return /hop/i.test(target) ? 6 : 4;
   const sets = num(target, /(\d+)\s*(?:rounds|sets)/i) ?? num(target, /^(\d+)\s*[x×]/i) ?? (/easy sets/i.test(target) ? 2 : 3);
@@ -28,9 +33,8 @@ const x = (name: string, target: string, lightTarget: string, legs: boolean): Ex
 const EXTRAS = [
   x("Seated calf raise", "3x12, slow down", "2 easy sets", true),
   x("Copenhagen plank", "3x20s/side", "2 easy sets", true),
-  x("Single-leg RDL (dumbbell)", "3x8/leg, light and controlled", "2 easy sets", true),
+  x("Single-leg glute bridge", "3x10/leg, 2 s squeeze at the top", "2 easy sets", true),
   x("Tibialis raise", "2x15", "2 easy sets", true),
-  x("Pallof press", "3x10/side", "2x10/side", false),
   x("Dead bug", "3x8/side", "2x8/side", false),
   x("Side plank", "3x30s/side", "2x20s/side", false),
 ];
@@ -56,25 +60,39 @@ export function fitToTime(base: Exercise[], minutes: 30 | 45 | 60, f: Fit): { ex
     return { exercises: ex, notes };
   }
   if (total(ex, f.light) <= budget + 3) return { exercises: ex, notes };
-  // Over budget: drop the least important rows, latest first; never the warm-up or a main lift.
-  // After a hard run, leg accessories go before upper work.
-  const order = ex.map((e, i) => ({ e, i, rank: e.priority * 10 + (f.hardRunToday && /calf|copenhagen|step|curl|plyo|pogo|bound/i.test(e.name) ? 5 : 0) + i / 100 }))
-    .filter(({ e }) => !/warm/i.test(e.name) && e.priority > 1).sort((a, b) => b.rank - a.rank);
+  // Over budget. First, core goes into the rests of a main lift (one station, no extra time).
+  const moved = coreIntoRests(ex);
+  if (moved) { ex = moved.exercises; notes.push(`${moved.core} in the rests of ${moved.host.toLowerCase()}, at the same station.`); }
+  // Then drop the lowest scores: arms first, never the plan's protected lifts, and never a row for a muscle that's
+  // under target while a row for an over-target muscle remains. After a hard run, leg accessories go before upper work.
+  const order = dropOrder(ex, f.status).sort((a, b) => {
+    if (!f.hardRunToday) return 0;
+    const leg = (n: string) => (/calf|tibialis|abduction|bridge/i.test(n) ? 0 : 1);
+    return a.low.length === b.low.length ? leg(a.e.name) - leg(b.e.name) : 0;
+  });
+  const over = () => total(ex, f.light) > budget + 3;
   const dropped: string[] = [];
-  for (const { e } of order) {
-    if (total(ex, f.light) <= budget + 3) break;
-    ex = ex.filter((z) => z !== e); dropped.push(e.name);
-  }
-  // Still over: one set fewer on the big lifts.
+  // By name: trimming sets below makes new row objects.
+  const drop = (s: (typeof order)[number]) => { ex = ex.filter((z) => z.name !== s.e.name); dropped.push(dropReason(s, f.status)); };
+  // 1. Rows for muscles that aren't short this week.
+  for (const s of order.filter((x) => !x.low.length)) { if (!over()) break; drop(s); }
+  // 2. One set fewer, before giving up a row the session intro called a priority.
   let trimmed = false;
-  if (total(ex, f.light) > budget + 3) {
+  if (over()) {
     ex = ex.map((e) => {
-      if (/warm/i.test(e.name)) return e;
-      const t = e.target.replace(/^(\d+)\s*[x×]/i, (_, n) => `${Math.max(2, Number(n) - 1)}x`).replace(/(\d+)\s*rounds/i, (_, n) => `${Math.max(2, Number(n) - 1)} rounds`);
-      if (t !== e.target) trimmed = true;
-      return { ...e, target: t };
+      if (/warm/i.test(e.name) || e.inRests) return e;
+      const less = (t: string) => t.replace(/^(\d+)\s*[x×]/i, (_, n) => `${Math.max(2, Number(n) - 1)}x`).replace(/(\d+)\s*rounds/i, (_, n) => `${Math.max(2, Number(n) - 1)} rounds`);
+      const t = less(e.target);
+      if (t === e.target) return e;
+      trimmed = true;
+      const [a, b] = [e.target, t].map((x) => x.match(/^(\d+)\s*[x×]/i)?.[1]);
+      return { ...e, target: t, rx: a && b && a !== b ? e.rx?.replace(`today ${a}×`, `today ${b}×`) : e.rx };
     });
   }
+  // 3. Only then rows for short muscles, and say so, so it matches the session intro.
+  const short: Scored[] = [];
+  for (const s of order.filter((x) => x.low.length)) { if (!over()) break; drop(s); short.push(s); }
   if (dropped.length || trimmed) notes.push(`${minutes} minutes: main lifts first${dropped.length ? `, dropped ${dropped.join(", ")}` : ""}${trimmed ? `${dropped.length ? "," : ""} one set fewer on the rest` : ""}.`);
+  if (short.length) notes.push(shortNote(short));
   return { exercises: ex, notes };
 }

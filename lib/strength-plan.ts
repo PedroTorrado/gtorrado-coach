@@ -5,6 +5,8 @@
  * Rule-based for now, so an AI coach can take it over later.
  */
 import { fitToTime, total } from "./workout-time";
+import type { MuscleStatus } from "./muscles";
+import { acceptedOfType } from "./proposals";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
@@ -13,7 +15,8 @@ import { isQuality } from "./runna";
 import { getSetting, setSetting } from "./settings";
 import { mondayOf } from "./weeks";
 import { defaultWeek, easyWeek, LONDON, weekKm, type Run } from "./strength-defaults";
-import { defaultSession, parsePlanSession, sessionItems, SPLIT_WHY, toExercise, type PlanSession, type PlanType, type Templates } from "./strength-templates";
+import { defaultSession, hevyPattern, parsePlanSession, sessionItems, SPLIT_WHY, toExercise, type PlanItem, type PlanSession, type PlanType, type Templates } from "./strength-templates";
+import { prescribeTarget, type PastSession } from "./strength/progression";
 
 export type DayMode = "gym" | "home" | "off";
 export type SessionKind = "lower" | "upper" | "full" | "a" | "b" | "one" | "home-legs" | "home-upper";
@@ -22,7 +25,11 @@ export const SESSION_TITLE: Record<SessionKind, string> = {
 };
 
 /** priority 1 = main lift, 2 = runner-specific (plyos, calves, Copenhagen), 3 = accessory. The pop-up trims by priority. */
-export type Exercise = { name: string; last: string | null; target: string; lightTarget: string; note?: string; coach?: string; priority: 1 | 2 | 3; plyo: boolean };
+export type Exercise = { name: string; last: string | null; target: string; lightTarget: string; note?: string; coach?: string; priority: 1 | 2 | 3; plyo: boolean;
+  /** Done in the rests of this main lift (C4: core moves there before anything is dropped). */
+  inRests?: string;
+  /** Why this load (C5), e.g. "Last: 80×10 → today 4×8 @ 85 (+5 kg)." */
+  rx?: string };
 export type PlanDay = {
   date: string; mode: DayMode;
   session: SessionKind | null; title: string | null;
@@ -38,6 +45,8 @@ export type TodayWorkout = {
   day: PlanDay; exercises: Exercise[]; why: string[]; minutes: number | null;
   feel: { feel: Feel; reason: string } | null; // suggested from Garmin (today only)
   planLight: boolean; // light because of the run schedule, whatever GT feels like
+  /** Muscle status before this session (set on the Strength page): what the trim protects. */
+  muscles?: MuscleStatus[];
 };
 export type StrengthPlan = {
   today: string; weeks: { start: string; days: PlanDay[] }[]; preview: PlanDay[];
@@ -52,7 +61,7 @@ const day = (a: ActivitySummary) => (a.start_local ?? "").slice(0, 10);
 
 // ---------- Parsing hevy2garmin descriptions ----------
 
-export type LoggedExercise = { name: string; sets: string; topKg: number | null; topReps: number | null; reps: number[] };
+export type LoggedExercise = { name: string; sets: string; topKg: number | null; topReps: number | null; reps: number[]; weighted?: { kg: number; reps: number }[] };
 
 export function parseSession(description: string): LoggedExercise[] {
   const out: LoggedExercise[] = [];
@@ -69,7 +78,7 @@ export function parseSession(description: string): LoggedExercise[] {
     weighted = weighted.filter((w) => w.kg > 0);
     const top = weighted.length ? weighted.reduce((b, s) => (s.kg > b.kg || (s.kg === b.kg && s.reps > b.reps) ? s : b)) : null;
     const reps = weighted.length ? [] : [...sets.matchAll(/(?:^|,\s*)(\d+)(?=,|$)/g)].map((m) => Number(m[1]));
-    out.push({ name, sets: short && !weighted.length ? sets.replace(/ · 0\.0kg/, "") : sets, topKg: top?.kg ?? null, topReps: top?.reps ?? null, reps });
+    out.push({ name, sets: short && !weighted.length ? sets.replace(/ · 0\.0kg/, "") : sets, topKg: top?.kg ?? null, topReps: top?.reps ?? null, reps, weighted });
   }
   return out;
 }
@@ -105,7 +114,7 @@ const HOME: Record<"home-legs" | "home-upper", [string, string][]> = {
   "home-legs": [
     ["Lateral band walks + clamshell", "2 rounds of 12 each side"],
     ["Pogo hops", "3 × 15"],
-    ["Bulgarian split squat (backpack)", "3 × 10 each leg"],
+    ["Backpack step-ups (knee-height step)", "3 × 10 each leg"],
     ["Single-leg glute bridge", "3 × 12 each leg"],
     ["Single-leg calf raise on a step", "3 × 15 each leg, slow down"],
     ["Copenhagen plank", "2 × 30 s each side"],
@@ -120,6 +129,9 @@ const HOME: Record<"home-legs" | "home-upper", [string, string][]> = {
     ["Single-leg calf raise on a step", "2 × 15 each leg"],
   ],
 };
+
+/** The two home sessions, as exercises. */
+export const homeSessions = () => ({ legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) });
 
 // ---------- Placing sessions in a week ----------
 
@@ -294,8 +306,45 @@ export function withAnkle(ex: Exercise[], legs: boolean): Exercise[] {
   return [...ex.slice(0, i + 1), ...add, ...ex.slice(i + 1)];
 }
 
+/** How each past session went, by date: GT's check-in (RPE, "heavy") and any pain flagged on it. */
+export type SessionFeel = Record<string, { rpe: number | null; heavy: boolean; pain: boolean }>;
+type DatedLog = { date: string; ex: LoggedExercise[] };
+
+/**
+ * C5: replace the plan's written loads with ones earned from GT's last two sessions (lib/strength/progression.ts).
+ * Supersets are prescribed part by part. Rows without history keep the plan's load.
+ */
+export function withProgression(e: Exercise, item: PlanItem, hist: DatedLog[], feel: SessionFeel = {}): Exercise {
+  const pastFor = (re: RegExp): PastSession[] => hist.flatMap((h) => {
+    const x = h.ex.find((l) => re.test(l.name));
+    const f = feel[h.date];
+    return x?.weighted?.length ? [{ date: h.date, sets: x.weighted, rpe: f?.rpe ?? null, heavy: f?.heavy ?? false, pain: f?.pain ?? false }] : [];
+  });
+  const sup = e.name.match(/^Superset:\s*(.*)$/i);
+  if (sup) {
+    const names = sup[1].split(/\s*\+\s*/);
+    const head = e.target.match(/^(\d+\s*rounds:\s*)/i)?.[1] ?? "";
+    const parts = e.target.slice(head.length).split(/\s*\/\s*(?=\d)/);
+    if (parts.length !== names.length) return e;
+    const whys: string[] = [];
+    const out = parts.map((part, i) => {
+      const re = hevyPattern(names[i]);
+      const rx = re && /@/.test(part) ? prescribeTarget(names[i], part, pastFor(re)) : null;
+      if (rx) whys.push(`${names[i]}: ${rx.why}`);
+      return rx?.target ?? part;
+    });
+    return whys.length ? { ...e, target: head + out.join(" / "), rx: whys.join(" ") } : e;
+  }
+  const re = hevyPattern(item.raw);
+  const rx = re && /@/.test(e.target) ? prescribeTarget(e.name, e.target, pastFor(re)) : null;
+  if (!rx) return e;
+  return { ...e, target: rx.target, rx: rx.why, lightTarget: `2 sets ${rx.target.replace(/^\d+x/, "x").replace(/\s*\+.*$/, "").replace(/@\s*[\d.]+/, `@ ${rx.last}`)}, 2-3 reps in reserve` };
+}
+
 /** The full workout for a planned day. Recovery data only exists for today. */
-export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates): TodayWorkout | null {
+export type Accessory = { exercise: string; target: string };
+
+export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates, accessories: Accessory[] = [], sessionFeel: SessionFeel = {}): TodayWorkout | null {
   if (!d.session || d.done) return null;
   const why = [...(d.why ? [d.why] : []), ...d.flags];
   let light = d.light;
@@ -313,7 +362,17 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
   why.push(ANKLE_WHY);
   if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
   else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
-  const exercises = withAnkle(items.map((i) => toExercise(i, logged)), isLegs(d.session));
+  // Only sessions before this day count towards its loads.
+  const dated: DatedLog[] = history.filter((a) => a.description && day(a) < d.date).map((a) => ({ date: day(a), ex: parseSession(a.description!) }))
+    .filter((x) => x.ex.length).sort((a, b) => b.date.localeCompare(a.date));
+  let exercises = withAnkle(items.map((i) => withProgression(toExercise(i, logged), i, dated, sessionFeel)), isLegs(d.session));
+  // Accessories GT accepted from a proposal card (e.g. single-leg leg press on Strength B), unless already in the session.
+  if (kind === "full" || kind === "b") {
+    for (const a of accessories) {
+      if (exercises.some((e) => e.name.toLowerCase().includes(a.exercise.toLowerCase()))) continue;
+      exercises = [...exercises, { name: a.exercise, target: a.target, lightTarget: "Skip today", last: null, priority: 3, plyo: false, note: "Accessory you accepted" }];
+    }
+  }
   // GT's default is 45 minutes: show the time of the session as fitted to that (60 is chosen on the day).
   const fitted = fitToTime(exercises, 45, { light, hardRunToday: null, legsLight: d.light, tired: false }).exercises;
   const minutes = Math.max(15, Math.round(total(fitted, light) / 5) * 5);
@@ -408,13 +467,26 @@ export async function getSeason(today = londonDate()): Promise<{ today: string; 
 
 export async function getStrengthPlan(today = londonDate()): Promise<StrengthPlan> {
   const mon = mondayOf(today), next = addDays(mon, 7), end = addDays(mon, 14);
-  const [gym, data, days] = await Promise.all([
+  const [gym, data, days, accepted] = await Promise.all([
     db().select({ date: schema.calendarEvents.startDate, title: schema.calendarEvents.title, description: schema.calendarEvents.description }).from(schema.calendarEvents)
       .where(and(eq(schema.calendarEvents.calendar, "strength"), gte(schema.calendarEvents.startDate, addDays(mon, -42)), lte(schema.calendarEvents.startDate, end))),
     loadSeasonData(mon, end, today),
     daySummaries(addDays(today, -1), today).catch(() => [] as DaySummary[]),
+    acceptedOfType("plan-accessory"),
   ]);
+  const accessories: Accessory[] = accepted.flatMap((p) => typeof p.payload.exercise === "string" ? [{ exercise: p.payload.exercise, target: String(p.payload.target ?? "3x10") }] : []);
   const acts = data.acts;
+  // How the recent sessions went (C5): check-in RPE and "heavy", and any pain, from the check-in or a pain note.
+  const recentDates = [...new Set(acts.map(day))].sort().slice(-6);
+  const [checkIns, notes] = await Promise.all([
+    import("./strength-log-load").then((m) => m.getCheckIns(recentDates)).catch(() => ({} as Record<string, { rpe: number | null; feel: string | null; pain: string | null }>)),
+    import("./session-notes").then((m) => m.notesFor({ dates: recentDates })).catch(() => []),
+  ]);
+  const sessionFeel: SessionFeel = Object.fromEntries(recentDates.map((dt) => {
+    const c = checkIns[dt];
+    const pained = notes.some((n) => n.date === dt && n.kind === "pain" && n.status !== "done");
+    return [dt, { rpe: c?.rpe ?? null, heavy: c?.feel === "heavy", pain: pained || c?.pain === "yes" || c?.pain === "little" }];
+  }));
   // The plan's session contents: its original events (saved before the app took over the calendar) plus any still there.
   // The app's own events ("Planned by Claudio PT", "Done: ...") are not templates.
   const snap = await getSetting(SNAPSHOT_KEY).then((r) => (r ? JSON.parse(r) as { date: string; title: string; description: string | null }[] : [])).catch(() => []);
@@ -429,7 +501,7 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
   const recovery = { sleepH: num(t?.sleep?.total_h), hrvStatus: (t?.hrv?.status as string) ?? null, readiness: num(t?.training_readiness?.score), bodyBattery: num(t?.daily?.body_battery_at_wake) };
   const todayDay = all.find((d) => d.date === today)!;
   const workouts: Record<string, TodayWorkout> = {};
-  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions)); if (w) workouts[d.date] = w; }
+  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions), accessories, sessionFeel); if (w) workouts[d.date] = w; }
   return {
     today, weeks, preview, workouts,
     home: { legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) },

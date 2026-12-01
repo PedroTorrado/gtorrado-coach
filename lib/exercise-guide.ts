@@ -54,7 +54,7 @@ const G: [RegExp, Omit<Guide, "name">][] = [
   }],
   [/bulgarian|split squat/i, {
     how: "Back foot on a bench or sofa, front foot a big step forward. Lower until the back knee nearly touches, push through the front heel.",
-    tip: "Slight forward lean is fine. Go slow on the way down.",
+    tip: "Still learning it: bodyweight or light dumbbells first, 3 reps in reserve. Slight forward lean is fine; go slow on the way down and stop if the front knee caves in.",
     why: "Single-leg strength, like running, and it shows up any left-right imbalance.",
   }],
   [/step-?up/i, {
