@@ -6,6 +6,10 @@ import { HevyNames } from "@/components/hevy-names";
 import { NextActionCard, RecoveryRow, TomorrowStrip } from "@/components/today-v2";
 import { demoDayPlan, demoLoggedView, demoRecoveryMetrics, demoStrengthPlan, demoSwapNote } from "@/lib/demo/strength";
 import { nextAction } from "@/lib/today/next-action";
+import { MealChecks, RecoveryWeekCard, RunCheckInCard, TravelCard, WeighIn } from "@/components/loops";
+import { ProposalCard } from "@/components/proposal-card";
+import { LoopSettingsForm } from "@/components/loop-settings";
+import { demoBackToTraining, demoCarbProposal, demoMealChecks, demoSwapProposal, demoTravel } from "@/lib/demo/loops";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +35,33 @@ export default function Demo() {
         <TomorrowStrip t={{ date: "2026-12-03", runs: [{ title: "12km Easy Run", kind: "easy", distanceKm: 12 }], gym: null, dayLabel: "Easy day", carbs: [380, 440] }} />
       </div>
       <div id="today-evening"><NextActionCard a={nextAction({ ...base, hour: 20, run: { ...base.run, done: true }, gym: { title: "Full Body", done: true } })} /></div>
+      <div id="p3-today" className="space-y-3">
+        <section className="card"><ProposalCard p={demoSwapProposal()} bare /></section>
+        <RunCheckInCard run={{ activityId: 1, date: "2026-12-02", title: "800m Repeats", kind: "intervals", minutes: 62, km: 11.2, suggestedShoe: "Endorphin Speed 5" }}
+          initial={{ rpe: 8, legs: "ok", fuel: "drink", fuelG: 25, gut: null, shoe: "Endorphin Speed 5", backpack: false, niggle: null, niggleWhere: "", changesGait: null }} />
+        <MealChecks date="2026-12-02" {...demoMealChecks()} />
+      </div>
+      <div id="p3-travel" className="space-y-3">
+        {(() => { const t = demoTravel(); return (<>
+          <TravelCard plan={t.paris} proposal={null} />
+          <TravelCard plan={t.clash} proposal={t.proposal} />
+          <TravelCard plan={t.ask} proposal={null} />
+        </>); })()}
+      </div>
+      <div id="p3-recovery" className="space-y-3">
+        <RecoveryWeekCard eyebrow="Recovery week" title="Sleep, HRV and resting HR back to normal" lines={["No prescribed strength: optional 15-20 min of mobility or bodyweight core.", "Activities like skiing count in your load, with no targets. Protein stays at 4 servings."]} />
+        <RecoveryWeekCard eyebrow="Recovery week · last day" {...demoBackToTraining()} />
+        <NextActionCard a={nextAction({ ...base, hour: 21, run: { ...base.run, done: true }, gym: null, tomorrowRun: { title: "800m Repeats", kind: "intervals" }, windDownNow: true })} />
+        <section className="card"><ProposalCard p={demoCarbProposal()} bare /></section>
+        <WeighIn date="2026-12-02" prompt="Last weighed 19 days ago (75.3 kg). Weigh in at the gym?" />
+      </div>
+      <section className="card space-y-3" id="p3-settings">
+        <h2 className="font-semibold">Daily rhythm</h2>
+        <LoopSettingsForm s={{ recoveryWeeks: [], timing: {}, mealChecks: "each-meal", shoeStartKm: { "Novablast 6": 420, "Endorphin Azura": 610 } }}
+          mondays={["2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28", "2027-01-04"]} runnaRecovery={["2026-12-28"]}
+          derived={{ weekdayWake: 6 * 60 + 5, weekendWake: 7 * 60 + 40, bedtime: 22 * 60 + 15 }}
+          shoeKm={[{ name: "Endorphin Speed 5", km: 214, note: null }, { name: "Novablast 6", km: 655, note: "Novablast 6: 655 km, nearing its 700-900 km range. Order the next pair." }, { name: "Endorphin Azura", km: 702, note: null }, { name: "Adios Pro 4", km: 0, note: null }]} />
+      </section>
       <StrengthPlanner plan={plan} weekPicker={null} logged={[logged]} />
       <section className="card space-y-2" id="notes">
         <div className="eyebrow">Mon 30 Nov · Lower · notes</div>

@@ -119,7 +119,7 @@ export function MealChecks({ date, checks, recap, adherence }: { date: string; c
         <span className="eyebrow !text-[11px]">{recap ? "Today's food, quick recap" : "Food check"}</span>
         {adherence && <span className="muted text-xs tabular-nums">{adherence}</span>}
       </div>
-      {left.map((c) => <MealCheck key={c.slot} date={date} c={c} onDone={() => setLeft((xs) => xs.filter((x) => x.slot !== c.slot))} />)}
+      <div className="space-y-3">{left.map((c) => <MealCheck key={c.slot} date={date} c={c} onDone={() => setLeft((xs) => xs.filter((x) => x.slot !== c.slot))} />)}</div>
     </section>
   );
 }

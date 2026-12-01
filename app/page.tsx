@@ -85,7 +85,7 @@ export default async function Today() {
       <TodayCallCard c={todayCall(t)} />
       {recCard && <RecoveryWeekCard {...recCard} />}
       <NextActionCard a={a} />
-      {loops?.proposals.map((p) => <section key={p.id} className="card"><div className="eyebrow mb-1 !text-[11px]">Coach proposes</div><ProposalCard p={p} bare /></section>)}
+      {loops?.proposals.map((p) => <section key={p.id} className="card"><ProposalCard p={p} bare /></section>)}
       {showRunCheck && runCheck && <RunCheckInCard run={runCheck.run} initial={runCheck.checkIn} />}
       {meals && meals.checks.length > 0 && <MealChecks date={t.date} checks={meals.checks} recap={meals.recap} adherence={meals.adherence} />}
       <RecoveryRow m={t.metrics} briefing={t.briefing?.text ?? plainBriefing(t)} />
