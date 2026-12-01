@@ -119,7 +119,7 @@ export function SeasonCalendar({ weeks: initial, today }: { weeks: SeasonWeek[];
       <header className="space-y-1">
         <Link href="/strength" className="text-accent text-sm">‹ Strength</Link>
         <h1 className="large-title">Season</h1>
-        <p className="muted text-sm">{weeks.length} weeks to London and two after. Legs go on hard run days, upper body on an easy day. Tap a session to change it, or hold and drag it to another day.</p>
+        <p className="muted text-sm">{weeks.length} weeks to London and two after. Legs go on hard run days, upper body on an easy day. Tap a strength session to change it, or hold and drag it to another day. Runs come from Runna: move those in Runna and they update here.</p>
         <div className="muted flex flex-wrap gap-x-3 gap-y-1 pt-1 text-[11px]">
           {[["Easy", RUN_COLOUR.easy], ["Long", RUN_COLOUR.long], ["Tempo", RUN_COLOUR.tempo], ["Intervals", RUN_COLOUR.intervals], ["Strength", "var(--color-accent)"], ["Stretch & stability", STRETCH], ["Recovery", RECOVER]].map(([l, c]) => (
             <span key={l} className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ background: c }} />{l}</span>
@@ -168,8 +168,13 @@ export function SeasonCalendar({ weeks: initial, today }: { weeks: SeasonWeek[];
                       <div className="muted text-[10px] font-medium">{dShort(d.date)}</div>
                       <div className={`text-lg leading-tight tabular-nums ${d.date === today ? "text-accent font-semibold" : ""}`}>{Number(d.date.slice(8))}</div>
                     </div>
-                    <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5">
-                      {d.run ? <Chip colour={RUN_COLOUR[d.run.kind] ?? RUN_COLOUR.other} title={d.run.title} /> : <div className="muted self-center text-xs">Rest</div>}
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      {/* Runna's sessions, read-only and compact: they're moved in Runna, and only steer where strength goes. */}
+                      <div className="muted flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-tight">
+                        {d.run ? <span className="flex min-w-0 items-center gap-1"><span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: RUN_COLOUR[d.run.kind] ?? RUN_COLOUR.other }} /><span className="truncate">{d.run.title}</span></span>
+                          : <span>No run</span>}
+                        {d.mobility && <span className="flex min-w-0 items-center gap-1"><span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: STRETCH }} /><span className="truncate">{d.mobility.replace(/session/i, "").trim()}</span></span>}
+                      </div>
                       {d.done ? (
                         <Chip colour="var(--color-good)" title={`✓ ${d.done}`} sub="Done" />
                       ) : d.session ? (
@@ -179,9 +184,8 @@ export function SeasonCalendar({ weeks: initial, today }: { weeks: SeasonWeek[];
                           onPointerCancel={() => { if (timer.current) clearTimeout(timer.current); dragRef.current = null; setDrag(null); }}
                           onContextMenu={(e) => e.preventDefault()} />
                       ) : !past ? (
-                        <button type="button" onClick={() => setSel({ week: w.start, date: d.date, adding: true })} className="muted flex items-center gap-1 rounded-xl px-2 text-xs">＋ Add</button>
-                      ) : <div />}
-                      {d.mobility && <Chip colour={STRETCH} title={d.mobility.replace(/session/i, "").trim()} sub="Runna · 30 min" />}
+                        <button type="button" onClick={() => setSel({ week: w.start, date: d.date, adding: true })} className="muted flex w-full items-center gap-1 rounded-xl border border-dashed line px-3 py-1.5 text-xs">＋ Add strength</button>
+                      ) : null}
                       {d.recovery && <Chip colour={RECOVER} title="Sauna or ice bath" sub="+ 15 min mobility" />}
                     </div>
                   </li>
