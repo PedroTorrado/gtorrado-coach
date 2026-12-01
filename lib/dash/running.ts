@@ -47,9 +47,9 @@ export type RunningDash = {
   prediction: Prediction | null;
   notes: Insight[];
   /** This week's Runna runs, Monday to Sunday, with what was done. */
-  week: { date: string; title: string; kind: string; plannedKm: number | null; doneKm: number | null; done: boolean; past: boolean }[];
+  week: { date: string; title: string; kind: string; plannedKm: number | null; doneKm: number | null; done: boolean; past: boolean; session: Reviewed | null }[];
   /** The most recent run in the last 7 days, with the coach's review. */
-  lastSession: { date: string; title: string; stats: string; review: CoachReview | null } | null;
+  lastSession: Reviewed | null;
   /** Runna's runs from a week back to two weeks ahead: what the coach reads to explain where a session sits. */
   plan: PlannedRun[];
   /** This morning's body: sleep, HRV, readiness. */
@@ -58,6 +58,8 @@ export type RunningDash = {
   /** This week's shape in one line: km, key sessions, easy share. */
   weekShape: string | null;
 };
+
+export type Reviewed = { date: string; title: string; stats: string; review: CoachReview | null };
 
 const STD = [[5000, "5K"], [10000, "10K"], [21097, "half marathon"], [42195, "marathon"]] as const;
 /** The best recent race in the activities (by VDOT), if any look like one. */
@@ -155,6 +157,24 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
   // Week to date: what was due up to now (today counts once it's done).
   const dueSoFar = thisWeekPlan.filter((p) => p.date < today || (p.date === today && done(p)));
 
+  // One reviewed run per date (the longest that day), shared by the Last session card and the week list.
+  const reviewed = new Map<string, Reviewed | null>();
+  const runOn = (date: string) => [...runs].filter((r) => day(r) === date && (r.distance_km ?? 0) > 1).sort((x, y) => (y.distance_km ?? 0) - (x.distance_km ?? 0))[0];
+  function sessionOn(date: string): Reviewed | null {
+    if (reviewed.has(date)) return reviewed.get(date)!;
+    const a = runOn(date);
+    let out: Reviewed | null = null;
+    if (a) {
+      const p = plan.find((q) => q.date === date) ?? null;
+      const planned = p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null;
+      const stats = [a.distance_km ? `${round1(a.distance_km)} km` : null, a.avg_pace ? a.avg_pace.replace("/km", "") + "/km" : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
+      out = { date, title: (p?.title ?? (a.name ?? "Run").split(" - ").pop()!), stats,
+        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === date) ?? null, plan.filter((q) => q.date > date).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null })), comments[date] ?? []) };
+    }
+    reviewed.set(date, out);
+    return out;
+  }
+
   const dash: RunningDash = {
     today, planWeek: planWeek(today),
     races, tuneUps: [],
@@ -171,7 +191,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     notes: [],
     week: thisWeekPlan.map((p) => {
       const km = runs.filter((r) => day(r) === p.date).reduce((t, r) => t + (r.distance_km ?? 0), 0);
-      return { date: p.date, title: p.title, kind: p.kind, plannedKm: p.distanceKm, doneKm: km ? round1(km) : null, done: done(p), past: p.date < today };
+      return { date: p.date, title: p.title, kind: p.kind, plannedKm: p.distanceKm, doneKm: km ? round1(km) : null, done: done(p), past: p.date < today, session: p.date <= today ? sessionOn(p.date) : null };
     }),
     plan: plan.filter((p) => p.date >= addDays(today, -7)),
     ready: readinessOf(days.find((x) => x.date === today) ?? null),
@@ -179,12 +199,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     weekShape: weekShape(thisWeekPlan),
     lastSession: (() => {
       const a = [...runs].filter((r) => day(r) >= addDays(today, -7) && day(r) <= today && (r.distance_km ?? 0) > 1).sort((x, y) => (y.start_local ?? "").localeCompare(x.start_local ?? ""))[0];
-      if (!a) return null;
-      const p = plan.find((q) => q.date === day(a)) ?? null;
-      const planned = p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null;
-      const stats = [a.distance_km ? `${round1(a.distance_km)} km` : null, a.avg_pace ? a.avg_pace.replace("/km", "") + "/km" : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
-      return { date: day(a), title: (p?.title ?? (a.name ?? "Run").split(" - ").pop()!), stats,
-        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === day(a)) ?? null, plan.filter((q) => q.date > day(a)).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null })), comments[day(a)] ?? []) };
+      return a ? sessionOn(day(a)) : null;
     })(),
   };
   const london = RACES.find((r) => r.name.includes("London"));
@@ -211,11 +226,11 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
     const weeksLeft = daysBetween(today, london.date) / 7;
     dash.tuneUps = races.filter((r) => r.priority === "B" && !r.name.includes("Cascais") && r.distanceKm > 0).map((r) => tuneUp(dash.prediction!, r, weeksLeft));
   }
-  // Where the last session leaves GT against the objective, now that the forecast is known.
-  if (dash.lastSession?.review) {
-    const a = [...runs].filter((r) => day(r) === dash.lastSession!.date && (r.distance_km ?? 0) > 1).sort((x, y) => (y.start_local ?? "").localeCompare(x.start_local ?? ""))[0];
-    const p = plan.find((q) => q.date === dash.lastSession!.date) ?? null;
-    if (a) dash.lastSession.review.stand = standAfter({ a, plan: p, kind: runKind(a, p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null), prediction: dash.prediction,
+  // Where each reviewed run leaves GT against the objective, now that the forecast is known.
+  for (const r of reviewed.values()) {
+    if (!r?.review) continue;
+    const a = runOn(r.date)!, p = plan.find((q) => q.date === r.date) ?? null;
+    r.review.stand = standAfter({ a, plan: p, kind: runKind(a, p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null), prediction: dash.prediction,
       weeks: weeks.slice(0, -1), longest: Math.max(0, ...weeks.slice(-6).map((w) => w.longestKm)), peakLongKm: future.peakLongKm });
   }
   dash.notes = runningNotes(dash);

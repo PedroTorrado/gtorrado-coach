@@ -213,7 +213,7 @@ export function PacesCard({ p }: { p: Prediction }) {
 const addDay = (d: string) => addDays(d, 1);
 const dayShort = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
 
-export function WeekRunsCard({ d }: { d: RunningDash }) {
+export function WeekRunsCard({ d, replies = {} }: { d: RunningDash; replies?: Record<string, ReplyView[]> }) {
   return (
     <Fold title={`Week ${d.planWeek}`} preview={`${d.thisWeek.km} of ${d.thisWeek.plannedKm} km · ${d.thisWeek.done} of ${d.thisWeek.planned} runs done${d.thisWeek.missed.length ? ` · ${d.thisWeek.missed.length} missed` : ""}`}>
       {d.weekShape && <p className="muted text-sm leading-relaxed">{d.weekShape}</p>}
@@ -221,18 +221,39 @@ export function WeekRunsCard({ d }: { d: RunningDash }) {
         {d.week.map((r) => {
           const today = r.date === d.today;
           const state = r.done ? "done" : r.past ? "missed" : today ? "today" : "next";
-          return (
-            <li key={r.date + r.title} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${today ? "bg-[var(--fill)]" : ""}`}>
+          const row = (
+            <>
               <span className="muted w-8 shrink-0 text-xs">{dayShort(r.date)}</span>
               <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[10px] ${state === "done" ? "border-good bg-good text-white" : state === "missed" ? "border-warn text-warn" : "border-[var(--muted)]"}`} aria-hidden>
                 {state === "done" ? "✓" : state === "missed" ? "!" : ""}
               </span>
-              <span className={`min-w-0 flex-1 truncate ${state === "done" ? "muted" : ""}`}>{r.title}</span>
+              <span className={`min-w-0 flex-1 truncate ${state === "done" && !r.session ? "muted" : ""}`}>{r.title}</span>
               <span className="muted shrink-0 text-xs tabular-nums">{r.doneKm ?? r.plannedKm ?? ""}{r.doneKm ?? r.plannedKm ? " km" : ""}</span>
+            </>
+          );
+          // A run that's done opens its review, the same one the Last session card shows.
+          if (r.session) return (
+            <li key={r.date + r.title}>
+              <details className={`group rounded-xl ${today ? "bg-[var(--fill)]" : ""} open:bg-[var(--fill)]`}>
+                <summary className="flex cursor-pointer list-none items-center gap-3 px-3 py-2 text-sm">
+                  {row}
+                  <span className="muted -ml-1 text-base leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
+                </summary>
+                <div className="space-y-3 px-3 pt-1 pb-3">
+                  {r.session.stats && <p className="muted text-xs tabular-nums">{r.session.stats}</p>}
+                  {r.session.review ? <CoachReviewBlock r={r.session.review} /> : <p className="muted text-sm">No review for this one yet.</p>}
+                  <div className="border-t border-[var(--line)] pt-3">
+                    <ul><NoteItem date={r.date} replies={replies[r.date] ?? []}
+                      note={{ code: "session-review", level: "info", text: (replies[r.date] ?? []).length ? "Your comments on this session" : "Does this review match how it felt? Tell the coach: heat, fatigue, a niggle, a watch glitch…" }} /></ul>
+                  </div>
+                </div>
+              </details>
             </li>
           );
+          return <li key={r.date + r.title} className={`flex items-center gap-3 rounded-xl px-3 py-2 text-sm ${today ? "bg-[var(--fill)]" : ""}`}>{row}</li>;
         })}
       </ul>
+      {d.week.some((r) => r.session) && <p className="muted text-xs">Tap a run you&apos;ve done to see its review.</p>}
     </Fold>
   );
 }
