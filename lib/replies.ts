@@ -9,6 +9,10 @@ import { db, schema } from "@/db";
 export type Reconsidered = { response: string; resolved: boolean };
 
 const RULES: { match: RegExp; resolved: boolean; response: string }[] = [
+  // Quick-response chips (U5).
+  { match: /^done\.?$/i, resolved: true, response: "Marked done." },
+  { match: /^not relevant\.?$/i, resolved: true, response: "Got it: dismissed for today." },
+  { match: /^remind me tomorrow\.?$/i, resolved: false, response: "OK, it stays open and I'll raise it again tomorrow." },
   { match: /back ?pack|rucksack|\bbag\b|commut/i, resolved: true,
     response: "That explains the heart rate: a few kilos on your back adds roughly 5-10 bpm at the same pace. I've redone this run's review to allow for the backpack, and checked the route's climb in Garmin (it's in the review). On commute runs, go by feel and don't chase zone 2." },
   { match: /\b(pain|injur|hurt|sore|knee|calf|achilles|shin|hamstring|foot|hip|ankle|niggle)/i, resolved: false,
@@ -43,7 +47,7 @@ const RULES: { match: RegExp; resolved: boolean; response: string }[] = [
 export function reconsider(reply: string): Reconsidered {
   const r = RULES.find((x) => x.match.test(reply));
   return r ? { response: r.response, resolved: r.resolved }
-    : { response: "Thanks, saved. I've noted it against this day, and the coach chat will take it into account once it's switched on.", resolved: false };
+    : { response: "Thanks, saved against this day. I'll take it into account in your weekly check-in.", resolved: false };
 }
 
 export type Reply = typeof schema.noteReplies.$inferSelect;

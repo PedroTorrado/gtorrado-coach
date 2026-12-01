@@ -17,6 +17,7 @@ import { muscleStatus, phaseOf, planFromHistory, type Logged } from "@/lib/muscl
 import { getObjective } from "@/lib/strength-objective";
 import { ObjectiveCard, MuscleMap } from "@/components/strength-objective";
 import { addDays } from "@/lib/dates";
+import { UpdatedAt } from "@/components/service-worker";
 
 export const dynamic = "force-dynamic";
 // Room for the Google Calendar sync that runs after the page is sent.
@@ -81,6 +82,7 @@ export default async function Strength() {
         })}
       </Stats>
 
+      <UpdatedAt at={new Date().toISOString()} />
     </div>
   );
 }

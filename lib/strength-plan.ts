@@ -7,7 +7,7 @@
 import { fitToTime, total } from "./workout-time";
 import type { MuscleStatus } from "./muscles";
 import { acceptedOfType } from "./proposals";
-import { and, asc, eq, gte, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
@@ -17,6 +17,8 @@ import { mondayOf } from "./weeks";
 import { defaultWeek, easyWeek, LONDON, weekKm, type Run } from "./strength-defaults";
 import { defaultSession, hevyPattern, parsePlanSession, sessionItems, SPLIT_WHY, toExercise, type PlanItem, type PlanSession, type PlanType, type Templates } from "./strength-templates";
 import { prescribeTarget, type PastSession } from "./strength/progression";
+import { hevyKey, hevyOverrides, syncHevyIfStale } from "./hevy/api";
+import { hevyNames, type HevyName } from "./hevy/names";
 
 export type DayMode = "gym" | "home" | "off";
 export type SessionKind = "lower" | "upper" | "full" | "a" | "b" | "one" | "home-legs" | "home-upper";
@@ -53,6 +55,8 @@ export type StrengthPlan = {
   workout: TodayWorkout | null; next: PlanDay | null;
   workouts: Record<string, TodayWorkout>; // every upcoming session in the preview, for the pop-up
   home: { legs: Exercise[]; upper: Exercise[] };
+  /** H1: every plan exercise's exact Hevy name (GT's mapping, else the name last logged, else Hevy's library). */
+  hevy: Record<string, HevyName>;
 };
 
 const LEGS: SessionKind[] = ["lower", "full", "a", "b", "one", "home-legs"];
@@ -467,12 +471,15 @@ export async function getSeason(today = londonDate()): Promise<{ today: string; 
 
 export async function getStrengthPlan(today = londonDate()): Promise<StrengthPlan> {
   const mon = mondayOf(today), next = addDays(mon, 7), end = addDays(mon, 14);
-  const [gym, data, days, accepted] = await Promise.all([
+  await syncHevyIfStale().catch(() => null);
+  const [gym, data, days, accepted, overrides, hevyRecent] = await Promise.all([
     db().select({ date: schema.calendarEvents.startDate, title: schema.calendarEvents.title, description: schema.calendarEvents.description }).from(schema.calendarEvents)
       .where(and(eq(schema.calendarEvents.calendar, "strength"), gte(schema.calendarEvents.startDate, addDays(mon, -42)), lte(schema.calendarEvents.startDate, end))),
     loadSeasonData(mon, end, today),
     daySummaries(addDays(today, -1), today).catch(() => [] as DaySummary[]),
     acceptedOfType("plan-accessory"),
+    hevyOverrides().catch(() => ({} as Record<string, string>)),
+    hevyKey() ? db().select({ data: schema.hevyWorkouts.data }).from(schema.hevyWorkouts).orderBy(desc(schema.hevyWorkouts.startTime)).limit(20).catch(() => []) : Promise.resolve([]),
   ]);
   const accessories: Accessory[] = accepted.flatMap((p) => typeof p.payload.exercise === "string" ? [{ exercise: p.payload.exercise, target: String(p.payload.target ?? "3x10") }] : []);
   const acts = data.acts;
@@ -502,9 +509,16 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
   const todayDay = all.find((d) => d.date === today)!;
   const workouts: Record<string, TodayWorkout> = {};
   for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions), accessories, sessionFeel); if (w) workouts[d.date] = w; }
+  const home = { legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) };
+  // Names GT logged in Hevy, most recent first: from the API when it's on, then from the Garmin descriptions.
+  const loggedNames = [...new Set([
+    ...hevyRecent.flatMap((r) => ((r.data as { exercises?: { title: string }[] }).exercises ?? []).map((e) => e.title)),
+    ...[...acts].sort((a, b) => day(b).localeCompare(day(a))).flatMap((a) => (a.description ? parseSession(a.description).map((e) => e.name) : [])),
+  ])];
+  const rows = [...Object.values(workouts).flatMap((w) => w.exercises), ...home.legs, ...home.upper];
   return {
-    today, weeks, preview, workouts,
-    home: { legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) },
+    today, weeks, preview, workouts, home,
+    hevy: hevyNames(rows, overrides, loggedNames),
     workout: workouts[today] ?? null,
     next: all.find((d) => d.date > today && d.session && !d.done) ?? null,
   };

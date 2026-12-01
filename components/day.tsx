@@ -17,7 +17,7 @@ export function DayCard({ title, review, replies, emptyText }: { title: string; 
       {review.workouts.length === 0 && review.missed.length === 0 && <p className="muted text-sm">{emptyText}</p>}
 
       {review.workouts.map((w) => (
-        <div key={w.id} className="space-y-2 rounded-xl bg-[var(--bg)] p-3">
+        <div key={w.id} className="space-y-2 border-t line pt-3 first:border-0 first:pt-0">
           <div className="flex items-baseline justify-between gap-2">
             <span className="min-w-0 truncate font-semibold">{w.title}</span>
             {w.time && <span className="muted shrink-0 text-xs">{w.time}</span>}

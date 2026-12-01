@@ -19,9 +19,23 @@ export function SupplementChecklist({ date, taken }: { date: string; taken: stri
     router.refresh();
   }
 
+  // U4: one tap for the morning habit.
+  async function allTaken() {
+    const missing = SUPPLEMENTS.filter((s) => !on.has(s.key));
+    const before = new Set(on);
+    setOn(new Set(SUPPLEMENTS.map((s) => s.key))); setErr("");
+    const rs = await Promise.all(missing.map((s) => fetch("/api/supplements", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date, item: s.key, taken: true }) }).catch(() => null)));
+    if (rs.some((r) => !r?.ok)) { setOn(before); setErr("Couldn't save. Check your connection and tap again."); return; }
+    router.refresh();
+  }
+
   const done = on.size === SUPPLEMENTS.length;
   return (
     <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="eyebrow !text-[11px]">Supplements</span>
+        {!done && <button type="button" onClick={allTaken} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-white">All taken</button>}
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {SUPPLEMENTS.map((s) => {
           const checked = on.has(s.key);

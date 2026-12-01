@@ -81,7 +81,7 @@ const STATE = {
   recovering: { label: "Recovering", cls: "text-warn" },
   low: { label: "Needs work", cls: "text-accent" },
   ok: { label: "On target", cls: "text-good" },
-  high: { label: "Plenty", cls: "text-[#4a7fd9]" },
+  high: { label: "Plenty", cls: "text-plenty" },
 } as const;
 
 /** Each muscle group's last 7 days against the week's target, and when it was last trained. Tap one to learn why it matters. */
@@ -100,14 +100,14 @@ export function MuscleMap({ muscles }: { muscles: MuscleStatus[] }) {
             </div>
             <div className="relative h-1.5 rounded-full bg-[var(--fill)]">
               <div className="absolute inset-y-0 rounded-full bg-[var(--line)]" style={{ left: `${(m.target[0] / max) * 100}%`, width: `${((m.target[1] - m.target[0]) / max) * 100}%` }} />
-              <div className={`absolute inset-y-0 left-0 rounded-full ${m.state === "ok" ? "bg-good" : m.state === "recovering" ? "bg-warn" : m.state === "high" ? "bg-[#4a7fd9]" : "bg-accent"}`} style={{ width: `${Math.min(100, (m.sets / max) * 100)}%`, opacity: 0.85 }} />
+              <div className={`absolute inset-y-0 left-0 rounded-full ${m.state === "ok" ? "bg-good" : m.state === "recovering" ? "bg-warn" : m.state === "high" ? "bg-plenty" : "bg-accent"}`} style={{ width: `${Math.min(100, (m.sets / max) * 100)}%`, opacity: 0.85 }} />
             </div>
             <div className="muted flex justify-between gap-3 text-[11px] tabular-nums">
               <span>{m.sets} sets · target {m.target[0]}-{m.target[1]}</span>
               <span>{m.last ? `last ${short(m.last)}` : "not yet"}</span>
             </div>
           </summary>
-          <div className="mb-2 space-y-1 rounded-xl bg-[var(--fill)] p-2.5 text-xs leading-relaxed">
+          <div className="mb-2 space-y-1 border-l-2 border-accent pl-3 text-xs leading-relaxed">
             <p>{m.note}</p>
             <p className="muted"><span className="font-medium">Why it matters: </span>{m.why}</p>
           </div>

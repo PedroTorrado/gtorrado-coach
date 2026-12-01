@@ -1,47 +1,6 @@
 @import "tailwindcss";
 
-@theme {
-  --color-accent: #b5583a;
-  --color-good: #34c759;
-  --color-warn: #ff9f0a;
-  --color-bad: #ff3b30;
-  --color-ring-gym: #2b2a27;
-  --color-ring-sleep: #2b2a27;
-}
-
-/* Claudio PT "Warm": cream page, warm stone cards, a soft terracotta accent and serif headings.
-   Dark mode follows the phone's setting: warm charcoal rather than pure black. */
-:root {
-  --bg: #faf9f5;
-  --card: #f0eee6;
-  --fill: #ffffff; /* inset rows inside a card */
-  --ink: #2b2a27;
-  --muted: #7d7a72;
-  --line: #e3e0d6;
-  --track: #e6e3da;
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Source Serif Pro", Georgia, serif;
-  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #262624;
-    --card: #30302e;
-    --fill: #3a3a37;
-    --ink: #f0eee6;
-    --muted: #a6a39a;
-    --line: #45443f;
-    --track: #45443f;
-    --color-accent: #d97757;
-    --color-good: #30d158;
-    --color-warn: #ffd60a;
-    --color-bad: #ff453a;
-    --color-ring-gym: #f0eee6;
-    --color-ring-sleep: #f0eee6;
-    color-scheme: dark;
-  }
-}
+@import "./tokens.css";
 
 html, body { background: var(--bg); color: var(--ink); }
 body {
@@ -49,6 +8,8 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   padding-bottom: calc(140px + env(safe-area-inset-bottom));
+  /* Every figure lines up (U3). */
+  font-variant-numeric: tabular-nums;
 }
 .large-title { font-family: var(--serif); font-size: 38px; line-height: 1.1; font-weight: 500; letter-spacing: -0.01em; }
 .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
@@ -164,4 +125,10 @@ a:active .quick-icon { transform: scale(.88); background: color-mix(in srgb, var
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   button:active, a:active { transform: none; }
+}
+
+/* Tab and sheet changes cross-fade where the browser supports View Transitions (U12). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; animation-timing-function: var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

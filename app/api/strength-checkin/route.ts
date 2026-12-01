@@ -25,5 +25,7 @@ export async function POST(req: NextRequest) {
   if (date > today || date < addDays(today, -60)) return NextResponse.json({ error: "date out of range" }, { status: 400 });
   await saveCheckIn(date, checkIn);
   const [v] = await getLoggedSessions(today, 0, date);
+  // Link the check-in to the Hevy workout it is about.
+  if (v?.hevyId) await saveCheckIn(date, { ...checkIn, hevyId: v.hevyId });
   return NextResponse.json({ ok: true, review: v ? reviewLogged(v.session, checkIn) : null });
 }

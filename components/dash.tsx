@@ -1,4 +1,5 @@
 /** Dashboard building blocks: stat tiles, coach notes, progress bar and small SVG charts (server-rendered, no library). */
+import { aiEnabled } from "@/lib/ai/flag";
 import Link from "next/link";
 import type { Insight } from "@/lib/insights";
 import { repliesFor } from "@/lib/replies";
@@ -52,7 +53,7 @@ export async function CoachNotes({ items, tab, updated, date, replies, title = "
           {items.map((i) => <NoteItem key={i.code} note={i} date={date} replies={r[`${date}|${i.code}`] ?? []} />)}
         </ul>
       ) : <p className="muted text-sm">Nothing to flag yet. Notes appear here as data comes in.</p>}
-      {askLink && <Link href={`/coach?tab=${tab}`} className="text-accent text-sm font-medium">Ask about this →</Link>}
+      {askLink && aiEnabled() && <Link href={`/coach?tab=${tab}`} className="text-accent text-sm font-medium">Ask about this →</Link>}
     </>
   );
   if (fold !== undefined) return <Fold title={title} right={updated ? `updated ${updated}` : undefined} preview={fold}>{body}</Fold>;

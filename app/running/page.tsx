@@ -19,6 +19,7 @@ async function calendarBehind(runStartLocal: string | null): Promise<boolean> {
 import { weekdayShort } from "@/lib/weeks";
 import { RunObjectiveCard } from "@/components/run-objective";
 import { getRunObjective, tierStates } from "@/lib/run-objective";
+import { UpdatedAt } from "@/components/service-worker";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       </header>
 
       <RunObjectiveCard objective={objective} tiers={tierStates(d.prediction)} phase={d.phase}
-        forecast={d.prediction ? { mid: d.prediction.endMid, lo: d.prediction.end[0], hi: d.prediction.end[1] } : null}
+        forecast={null /* U2: the forecast lives in Race forecast below */}
         checkpoint={d.prediction?.checkpoint && !d.prediction.checkpoint.result ? { target: d.prediction.checkpoint.target, daysToGo: d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null } : null} />
 
       <section className="card space-y-3">
@@ -76,7 +77,7 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       {(() => { const plan = d.notes.filter((n) => n.group !== "last" && n.group !== "next"); const flagged = plan.filter((n) => n.level === "watch" || n.level === "act").length;
         return <CoachNotes date={d.today} items={plan} tab="running" updated={updated} fold={flagged ? `${flagged} to watch, ${plan.length - flagged} going well` : `${plan.length} notes, all going well`} />; })()}
 
-      <h2 className="px-1 pt-3 text-[22px]">Race forecast</h2>
+      <h2 id="forecast" className="scroll-mt-6 px-1 pt-3 text-[22px]">Race forecast</h2>
       {d.prediction && (
         <>
           <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
@@ -94,6 +95,7 @@ export default async function Running({ searchParams }: { searchParams: Promise<
           sub={d.vo2Metrics.change28 !== null ? `${d.vo2Metrics.change28 >= 0 ? "+" : "−"}${Math.abs(d.vo2Metrics.change28).toFixed(1)} in 4 wks` : "Garmin"} />
       </section>
 
+      <UpdatedAt at={new Date().toISOString()} />
     </div>
   );
 }

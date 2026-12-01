@@ -8,6 +8,13 @@ import type { MenuItem } from "../meals-list";
 import { muscleStatus, phaseOf, planFromHistory, type Logged } from "../muscles";
 import { targets } from "../nutrition";
 import { answerNote } from "../coach/notes";
+import { hevyNames } from "../hevy/names";
+import { gymRows } from "../hevy/format";
+import { plannedVsDone } from "../hevy/match";
+import type { Metrics } from "../metrics";
+import { buildLogged, EMPTY_CHECKIN, reviewLogged, type CheckIn } from "../strength-log";
+import type { LoggedView } from "../strength-log-load";
+import { defaultSession, toExercise } from "../strength-templates";
 import type { NoteView } from "../session-notes";
 import { buildWeek, homeSessions, parseSession, todayWorkout, type StrengthPlan, type TodayWorkout } from "../strength-plan";
 
@@ -55,9 +62,12 @@ export function demoStrengthPlan(today = DEMO_STRENGTH_TODAY): StrengthPlan {
     w.muscles = st;
     workouts[d.date] = w;
   }
+  const home = homeSessions();
+  const logged = [...hist].reverse().flatMap((a) => (a.description ? parseSession(a.description).map((e) => e.name) : []));
   return {
     today, weeks: [{ start, days: week.days }], preview: week.days.filter((d) => d.date >= today), workouts,
-    home: homeSessions(), workout: workouts[today] ?? null, next: week.days.find((d) => d.date > today && d.session && !d.done) ?? null,
+    hevy: hevyNames([...Object.values(workouts).flatMap((w) => w.exercises), ...home.legs, ...home.upper], {}, logged),
+    home, workout: workouts[today] ?? null, next: week.days.find((d) => d.date > today && d.session && !d.done) ?? null,
   };
 }
 
@@ -93,4 +103,30 @@ export function demoDayPlan(): DayPlan {
     runs: [{ title: "800m Repeats", kind: "intervals", durationMin: 60, done: false }], gymToday: true,
     meals: [], history: [], weightChangeKg: null, menu: MENU, proteinG: t.proteinG,
   });
+}
+
+/** H1 demo: Mon 30 Nov's Lower as logged in Hevy, against the plan (the squat → single-leg press swap). */
+export function demoLoggedView(): LoggedView {
+  const hist = demoStrengthHistory();
+  const a = hist.find((x) => x.start_local?.startsWith("2026-11-30"))!;
+  const session = buildLogged(a, hist, null, []);
+  const recent = [...hist].reverse().flatMap((x) => (x.description ? parseSession(x.description).map((e) => e.name) : []));
+  const planEx = defaultSession("lower").items.map((i) => toExercise(i, []));
+  const vsPlan = plannedVsDone(gymRows(planEx, hevyNames(planEx, {}, recent)), session.exercises);
+  const c: CheckIn = { ...EMPTY_CHECKIN, rpe: 8, feel: "ok" };
+  return {
+    session, checkIn: c, review: reviewLogged(session, c), saved: true, notes: [demoSwapNote()],
+    planned: ["Back squat", "Step-ups", "Seated calf raise", "Copenhagen plank"], loggedNames: [...new Set(recent)],
+    suggestedSwap: vsPlan.swap, vsPlan, hevyId: null,
+  };
+}
+
+/** U0 demo: the Recovery row's numbers (7-night sleep, HRV and resting HR against the 60-day normal, steps). */
+export function demoRecoveryMetrics(): Metrics {
+  return {
+    sleep: { avg7H: 7.1, targetH: 7.5 },
+    hrv: { avg7: 58, baseline: 62, delta: -4, swc: 3, trend: "down", daysOff: 2 },
+    rhr: { avg7: 46, baseline: 47, delta: -1, swc: 1.5, trend: "flat", daysOff: 0 },
+    steps: { avg7: 11400, trend: "up" },
+  } as unknown as Metrics;
 }

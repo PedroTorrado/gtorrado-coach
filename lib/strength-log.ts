@@ -10,7 +10,9 @@ import { parseSession, reviewSession, WEAK_LINKS, type ExerciseChange, type Sess
 export type Feel = "strong" | "ok" | "heavy";
 export type Pain = "none" | "little" | "yes";
 export type Finished = "all" | "most" | "short";
-export type CheckIn = { rpe: number | null; feel: Feel | null; pain: Pain | null; painWhere: string; finished: Finished | null; notes: string };
+export type CheckIn = { rpe: number | null; feel: Feel | null; pain: Pain | null; painWhere: string; finished: Finished | null; notes: string;
+  /** H1: the Hevy workout this check-in is about (set when the Hevy API is on). */
+  hevyId?: string | null };
 export const EMPTY_CHECKIN: CheckIn = { rpe: null, feel: null, pain: null, painWhere: "", finished: null, notes: "" };
 
 export type LoggedExercise = { name: string; sets: string[]; change: ExerciseChange | null };
