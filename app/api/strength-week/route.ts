@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { addDays, londonDate } from "@/lib/dates";
 import { saveWeekModes } from "@/lib/strength-plan";
 import { mondayOf } from "@/lib/weeks";
+import { syncStrengthCalendar } from "@/lib/strength-calendar";
 
 const Date_ = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Body = z.object({ week: Date_, modes: z.record(Date_, z.enum(["gym", "home", "off"])) });
@@ -17,5 +18,7 @@ export async function POST(req: NextRequest) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   if (Object.keys(modes).some((d) => !days.includes(d))) return NextResponse.json({ error: "date out of range" }, { status: 400 });
   await saveWeekModes(week, Object.fromEntries(days.map((d) => [d, modes[d] ?? "off"])));
+  // Move the Google Calendar events to match, after the reply so the week re-plans straight away.
+  after(() => syncStrengthCalendar().catch((e) => console.error("strength calendar", e)));
   return NextResponse.json({ ok: true });
 }

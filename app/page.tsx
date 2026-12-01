@@ -1,4 +1,6 @@
 import { PredictionCard } from "@/components/dash";
+import { after } from "next/server";
+import { syncStrengthCalendarIfDue } from "@/lib/strength-calendar";
 import { getRunning } from "@/lib/dash/running";
 import Link from "next/link";
 import { getGame } from "@/lib/game";
@@ -18,6 +20,7 @@ const greeting = () => {
 
 export default async function Today() {
   const [t, game, days, running] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null), getRunning().catch(() => null)]);
+  after(() => syncStrengthCalendarIfDue());
   return (
     <div className="space-y-3 pb-6">
       <header className="flex items-start justify-between">

@@ -1,4 +1,6 @@
 import { CoachNotes, Stat, Stats } from "@/components/dash";
+import { after } from "next/server";
+import { syncStrengthCalendarIfDue, calendarStatus } from "@/lib/strength-calendar";
 import { getStrength } from "@/lib/dash/strength";
 import { lastSyncLabel } from "@/lib/dash/updated";
 import { StreakChip } from "@/components/game";
@@ -20,7 +22,9 @@ export const dynamic = "force-dynamic";
 
 export default async function Strength() {
   const [d, updated, game, plan, coach, logged] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null), getLoggedSessions().catch((e) => { console.error(e); return []; })]);
-  const objective = await getObjective();
+  const [objective, cal] = await Promise.all([getObjective(), calendarStatus()]);
+  // A session just logged in Hevy moves its calendar event to the real time when GT opens the app.
+  after(() => syncStrengthCalendarIfDue());
   const today = plan?.today ?? d.today;
   const phase = phaseOf(today);
   // Plan from history like a coach: what each muscle has done in the last 7 days (and what's planned before the
@@ -55,7 +59,7 @@ export default async function Strength() {
       <ObjectiveCard objective={objective} phase={phase} />
       {game && <StreakChip s={game.streaks.find((x) => x.key === "gym")!} />}
 
-      {plan && <StrengthPlanner plan={plan} logged={logged} weekPicker={<WeekPicker today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
+      {plan && <StrengthPlanner plan={plan} logged={logged} weekPicker={<WeekPicker calendar={cal.allowed ? (cal.last && !cal.last.ok ? "error" : "on") : "connect"} today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
 
       <MuscleMap muscles={muscles} />
 

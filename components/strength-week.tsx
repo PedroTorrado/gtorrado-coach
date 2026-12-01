@@ -6,8 +6,16 @@ import type { DayMode } from "@/lib/strength-plan";
 const NEXT: Record<DayMode, DayMode> = { off: "gym", gym: "home", home: "off" };
 const LABEL: Record<DayMode, string> = { gym: "Gym", home: "Home", off: "–" };
 
-/** Tap a day to cycle Off → Gym → Home. Saves straight away and re-plans the week. */
-export function WeekPicker({ weeks, today }: { weeks: { start: string; label: string; modes: Record<string, DayMode> }[]; today: string }) {
+export type CalendarState = "on" | "connect" | "error";
+
+const CalIcon = () => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" />
+  </svg>
+);
+
+/** Tap a day to cycle Off → Gym → Home. Saves straight away, re-plans the week and updates Google Calendar. */
+export function WeekPicker({ weeks, today, calendar = "connect" }: { weeks: { start: string; label: string; modes: Record<string, DayMode> }[]; today: string; calendar?: CalendarState }) {
   const router = useRouter();
   const [state, setState] = useState(weeks);
   const [busy, setBusy] = useState(false);
@@ -44,6 +52,18 @@ export function WeekPicker({ weeks, today }: { weeks: { start: string; label: st
           </div>
         </div>
       ))}
+      {calendar === "on" ? (
+        <div className="line flex items-start gap-2 border-t pt-2.5 text-xs">
+          <span className="text-accent mt-px"><CalIcon /></span>
+          <span className="muted">On your Google Calendar: planned days as all-day events, moved to the time you trained once it&apos;s logged.</span>
+        </div>
+      ) : (
+        <a href="/api/auth/login" className="line flex items-center gap-2 border-t pt-2.5 text-xs">
+          <span className="text-accent"><CalIcon /></span>
+          <span className="text-accent font-medium">{calendar === "error" ? "Reconnect Google Calendar" : "Add my week to Google Calendar"}</span>
+          <span className="muted ml-auto">›</span>
+        </a>
+      )}
     </section>
   );
 }
