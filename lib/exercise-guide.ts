@@ -17,6 +17,16 @@ const G: [RegExp, Omit<Guide, "name">][] = [
     tip: "You should be warm and loose, not tired.",
     why: "Warm muscles move better and the first heavy set feels safer.",
   }],
+  [/single-leg balance|ankle/i, {
+    how: "Stand on one leg, knee soft, for 30 seconds. Once that's easy, close your eyes, then stand on a cushion or folded towel. Do the left side first.",
+    tip: "Small wobbles at the ankle are the point: let the ankle do the work, don't grab with the hip.",
+    why: "After an ankle sprain the joint's balance sense drops, and that's what makes the next sprain likely. A few minutes each session retrains it.",
+  }],
+  [/tibialis/i, {
+    how: "Back against a wall, heels about a foot out. Lift your toes towards your shins, then lower slowly.",
+    tip: "Slow on the way down. 15-20 reps should burn at the front of the shin.",
+    why: "Strengthens the front of the shin, which steadies the ankle and protects against shin splints.",
+  }],
   [/pogo/i, {
     how: "Stand on one leg, stiff ankle, bounce quickly on the ball of the foot. Short ground contact, like the floor is hot.",
     tip: "Height doesn't matter, speed off the ground does. Stop the set when it gets slow.",

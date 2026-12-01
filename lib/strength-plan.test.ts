@@ -133,3 +133,14 @@ describe("exercise guide", () => {
     expect(guideFor("Bulgarian split squat (backpack)")[0].how).toMatch(/Back foot/);
   });
 });
+
+describe("ankle stability", () => {
+  it("every gym session gets balance work right after the warm-up", () => {
+    const d = week({ 0: "gym", 3: "gym" })[0];
+    const w = todayWorkout(d, [])!;
+    const i = w.exercises.findIndex((e) => /single-leg balance/i.test(e.name));
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(w.exercises[i].target).toMatch(/left first/);
+    expect(w.why.some((x) => /ankle/i.test(x))).toBe(true);
+  });
+});

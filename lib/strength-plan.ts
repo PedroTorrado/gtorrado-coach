@@ -276,6 +276,24 @@ export function suggestFeel(r: Recovery): { feel: Feel; reason: string } | null 
   return { feel: "ok", reason: `Suggested from your watch: ${all}.` };
 }
 
+/**
+ * Ankle stability in every session: GT sprained the left ankle twice this autumn (weeks of 5 Sep and 2 Nov 2026),
+ * and those were the two dips in mileage. Balance work retrains the ankle's sense of position, which a sprain knocks out.
+ * Leg days get the harder version; upper days a short circuit. Placed straight after the warm-up.
+ */
+export const ANKLE_WHY = "Ankle stability in every session: two left-ankle sprains this autumn cost you two weeks of running each, and a few minutes of balance work is the best protection against a third.";
+export function withAnkle(ex: Exercise[], legs: boolean): Exercise[] {
+  if (ex.some((e) => /single-leg balance|ankle/i.test(e.name))) return ex;
+  const add: Exercise[] = legs
+    ? [{ name: "Single-leg balance, eyes closed or on a cushion", last: null, target: "3 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" }]
+    : [
+      { name: "Single-leg balance", last: null, target: "2 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" },
+      { name: "Tibialis raises against a wall", last: null, target: "2 × 15", lightTarget: "2 × 15", priority: 3, plyo: false },
+    ];
+  const i = ex.findIndex((e) => /warm/i.test(e.name));
+  return [...ex.slice(0, i + 1), ...add, ...ex.slice(i + 1)];
+}
+
 /** The full workout for a planned day. Recovery data only exists for today. */
 export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates): TodayWorkout | null {
   if (!d.session || d.done) return null;
@@ -285,16 +303,17 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
   if (feel?.feel === "tired") { light = true; why.push(`Lighter session suggested: ${feel.reason.replace("Suggested from your watch: ", "").replace(/\.$/, "")}`); }
 
   if (d.session === "home-legs" || d.session === "home-upper") {
-    const ex = HOME[d.session].map(homeExercise);
+    const ex = withAnkle(HOME[d.session].map(homeExercise), d.session === "home-legs");
     return { day: { ...d, light }, exercises: ex, why, minutes: 30, feel, planLight: d.light };
   }
   const t = templates ?? { lower: defaultSession("lower"), upper: defaultSession("upper"), full: defaultSession("full") };
   const kind = d.session as "lower" | "upper" | "full" | "a" | "b" | "one";
   const logged = history.filter((a) => a.description).map((a) => parseSession(a.description!)).filter((x) => x.length);
   const items = sessionItems(kind, t);
+  why.push(ANKLE_WHY);
   if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
   else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
-  const exercises = items.map((i) => toExercise(i, logged));
+  const exercises = withAnkle(items.map((i) => toExercise(i, logged)), isLegs(d.session));
   const minutes = Math.max(15, Math.round(total(exercises, light) / 5) * 5);
   return { day: { ...d, light }, exercises, why, minutes, feel, planLight: d.light };
 }
