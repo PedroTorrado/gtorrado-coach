@@ -8,10 +8,10 @@ const TABS = [
   { href: "/running", label: "Running", icon: "M13 4a2 2 0 1 0 0-.01M7 21l3-6 3 2v4m-6-9 3-3 4 1 3 3 3 1" },
   { href: "/strength", label: "Strength", icon: "M6 7v10M3 9v6m15-8v10m3-8v6M6 12h12" },
   { href: "/nutrition", label: "Food", icon: "M7 3v8a2 2 0 0 0 2 2v8M11 3v6M3 3v6a4 4 0 0 0 4 4m10 8V3c-2 0-4 3-4 7h4" },
-  { href: "/lifestyle", label: "Life", icon: "M20 12a8 8 0 1 1-8-8 6 6 0 0 0 8 8Z" },
 ];
 
-export function TabBar() {
+/** Four tabs (U0). The "Ask Claudio" bar only exists when the AI tier is on (U5, Phase 5). */
+export function TabBar({ ai = false }: { ai?: boolean }) {
   const path = usePathname();
   // Highlight the tapped tab straight away, before the next page arrives.
   const [pending, setPending] = useState<string | null>(null);
@@ -20,7 +20,7 @@ export function TabBar() {
   const tab = TABS.find((t) => (t.href === "/" ? path === "/" : path.startsWith(t.href)))?.label.toLowerCase() ?? "coach";
   return (
     <>
-      {!path.startsWith("/coach") && (
+      {ai && !path.startsWith("/coach") && (
         <Link href={`/coach?tab=${tab}`} aria-label="Ask Claudio" className="ask-bar" style={{ bottom: "calc(70px + env(safe-area-inset-bottom))" }}>
           Ask Claudio anything…
           <span className="ask-send" aria-hidden>

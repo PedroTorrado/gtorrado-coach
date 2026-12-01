@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DayPlan, PlanRow } from "@/lib/day-plan";
 import type { EatNow } from "@/lib/eat-now";
 import { MEAL_SLOTS, nutritionLine, slotLabel, type Meal, type MealSlot, type MenuItem } from "@/lib/meals-list";
@@ -29,6 +29,7 @@ export function EatNowButton({ onPick }: { onPick?: (slot: MealSlot, idea: strin
         className="w-full rounded-xl bg-accent px-4 py-3 text-base font-semibold text-white disabled:opacity-60">
         {busy ? "Thinking…" : s ? "Ask again" : "What should I eat now?"}
       </button>
+      {!s && <p className="muted -mt-1 text-center text-xs">The answer depends on the time and your plan, and comes with the rest of today.</p>}
       {err && <p className="text-bad text-sm">{err}</p>}
       {s && (
         <div className="space-y-2" aria-live="polite">
@@ -60,6 +61,7 @@ export function EatNowButton({ onPick }: { onPick?: (slot: MealSlot, idea: strin
           <p className="muted text-xs">All nut-free. Still check labels on bars, gels and anything new.</p>
         </div>
       )}
+      {s && <div className="border-t line pt-3"><h3 className="mb-2 font-semibold">The rest of today</h3><DayPlanCard onPick={onPick} bare /></div>}
     </section>
   );
 }
@@ -205,7 +207,7 @@ export function MealLog({ date, meals, menu, carbsTarget, proteinTarget, prefill
 type OnPick = (slot: MealSlot, title: string, item?: MenuItem) => void;
 
 /** "Plan my day": the whole day meal by meal, or one meal at a time. */
-export function DayPlanCard({ onPick }: { onPick?: OnPick }) {
+export function DayPlanCard({ onPick, bare = false }: { onPick?: OnPick; bare?: boolean }) {
   const [plan, setPlan] = useState<DayPlan | null>(null);
   const [only, setOnly] = useState<PlanRow["key"] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -226,13 +228,16 @@ export function DayPlanCard({ onPick }: { onPick?: OnPick }) {
     { key: "dinner", label: "Dinner" }, { key: "pre-run", label: "Before my run" },
   ];
   const rows = plan ? plan.rows.filter((r) => !only || r.key === only) : [];
+  // Inside the "eat now" answer it loads straight away: one button for both questions (U4).
+  useEffect(() => { if (bare) void load(null); }, [bare]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <section className="card space-y-3">
-      <button type="button" onClick={() => load(null)} disabled={busy}
+    <section className={bare ? "space-y-3" : "card space-y-3"}>
+      {!bare && <button type="button" onClick={() => load(null)} disabled={busy}
         className="w-full rounded-xl border-2 border-accent px-4 py-3 text-base font-semibold text-accent disabled:opacity-60">
         {busy && !only ? "Planning…" : "What should I eat today?"}
-      </button>
+      </button>}
+      {bare && busy && !plan && <p className="muted text-sm">Planning the rest of today…</p>}
       <div className="space-y-1">
         <p className="muted text-xs">Or ask about one meal:</p>
         <div className="flex flex-wrap gap-1.5">
@@ -312,7 +317,6 @@ export function FoodNow(props: MealLogProps) {
   return (
     <>
       <EatNowButton onPick={onPick} />
-      <DayPlanCard onPick={onPick} />
       <MealLog key={key} {...props} prefill={prefill} />
     </>
   );

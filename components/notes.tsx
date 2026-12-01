@@ -24,14 +24,15 @@ export function NoteItem({ note, date, replies }: { note: Insight; date: string;
   const all = [...local.filter((l) => !replies.some((r) => r.reply.trim() === l.reply.trim())), ...replies];
   const resolved = all[0]?.resolved ?? false;
 
-  async function send() {
-    if (!text.trim() || sending.current) return;
+  async function send(quick?: string) {
+    const body = (quick ?? text).trim();
+    if (!body || sending.current) return;
     sending.current = true;
     setBusy(true);
     try {
-      const r = await fetch("/api/notes/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date, code: note.code, note: note.text, reply: text }) });
+      const r = await fetch("/api/notes/reply", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date, code: note.code, note: note.text, reply: body }) });
       const d = await r.json();
-      if (r.ok) { setLocal([{ reply: text.trim(), response: d.response, resolved: d.resolved }, ...local]); setText(""); setOpen(false); router.refresh(); }
+      if (r.ok) { setLocal([{ reply: body, response: d.response, resolved: d.resolved }, ...local]); setText(""); setOpen(false); router.refresh(); }
     } finally { setBusy(false); sending.current = false; }
   }
 
@@ -42,12 +43,15 @@ export function NoteItem({ note, date, replies }: { note: Insight; date: string;
         <span className={`min-w-0 flex-1 ${resolved ? "muted" : ""}`}>
           <span className="sr-only">{resolved ? "Reconsidered" : DOT[note.level].label}: </span>{note.text}
         </span>
-        {!open && (
-          <button onClick={() => setOpen(true)} className="shrink-0 self-start text-accent text-xs font-medium" aria-label="Reply to this note">
-            {all.length ? "Add" : "Reply"}
-          </button>
-        )}
       </div>
+      {!open && !resolved && (
+        <div className="ml-4 flex flex-wrap gap-1.5">
+          {["Done", "Not relevant", "Remind me tomorrow"].map((q) => (
+            <button key={q} type="button" disabled={busy} onClick={() => send(q)} className="rounded-full border line px-2.5 py-1 text-xs font-medium">{q}</button>
+          ))}
+          <button type="button" onClick={() => setOpen(true)} className="text-accent px-1 text-xs font-medium" aria-label="Add context to this note">Add context</button>
+        </div>
+      )}
       {all.slice().reverse().map((r, i) => (
         <div key={i} className="ml-4 space-y-1 border-l-2 line pl-3 text-sm">
           <p><span className="muted text-xs">You: </span>{r.reply}</p>
@@ -61,7 +65,7 @@ export function NoteItem({ note, date, replies }: { note: Insight; date: string;
             placeholder="e.g. it was 26°C, chest strap glitch, felt ill…"
             className="w-full rounded-lg border line bg-[var(--bg)] p-2 text-sm" />
           <div className="flex gap-2">
-            <button onClick={send} disabled={busy || !text.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">{busy ? "Sending…" : "Send to coach"}</button>
+            <button onClick={() => send()} disabled={busy || !text.trim()} className="rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">{busy ? "Sending…" : "Send to coach"}</button>
             <button onClick={() => { setOpen(false); setText(""); }} className="muted px-2 text-sm">Cancel</button>
           </div>
         </div>

@@ -55,7 +55,7 @@ export function PlanCard({ t, supplements }: { t: TodayData; supplements: string
   );
 }
 
-export function LastSessionCard({ days }: { days: { today: DayReview; yesterday: DayReview } }) {
+export function LastSessionCard({ days, bare = false }: { days: { today: DayReview; yesterday: DayReview }; bare?: boolean }) {
   const pick = [days.today, days.yesterday].flatMap((d) => [...d.workouts].reverse().map((w) => ({ d, w }))).find((x) => x.w.review);
   if (!pick) return null;
   const { d, w } = pick, r = w.review!;
@@ -64,9 +64,9 @@ export function LastSessionCard({ days }: { days: { today: DayReview; yesterday:
   const name = w.title.split(" - ").pop()!.trim();
   const headline = r.headline.split(w.title).join(name);
   return (
-    <section className="card space-y-2">
+    <section className={bare ? "space-y-2" : "card space-y-2"}>
       <div className="flex items-baseline justify-between gap-2">
-        <h2>Last session</h2>
+        {!bare && <h2>Last session</h2>}
         <span className="muted shrink-0 text-xs">{when}{w.time ? ` · ${w.time}` : ""}</span>
       </div>
       <div className="font-semibold">{name}</div>
@@ -82,10 +82,10 @@ export function LastSessionCard({ days }: { days: { today: DayReview; yesterday:
   );
 }
 
-export function WeekCard({ g, races }: { g: Game; races: { short: string; daysToGo: number }[] }) {
+export function WeekCard({ g, races, bare = false }: { g: Game; races: { short: string; daysToGo: number }[]; bare?: boolean }) {
   return (
-    <section className="card space-y-3">
-      <h2>This week</h2>
+    <section className={bare ? "space-y-3" : "card space-y-3"}>
+      {!bare && <h2>This week</h2>}
       <div className="grid grid-cols-3 gap-1 text-center">
         {g.rings.map((r) => (
           <div key={r.key} className="flex flex-col items-center gap-1">
