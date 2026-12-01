@@ -8,6 +8,8 @@ import { addDays } from "@/lib/dates";
 import type { Exercise, Feel, PlanDay, StrengthPlan, TodayWorkout } from "@/lib/strength-plan";
 import type { LoggedView } from "@/lib/strength-log-load";
 import { DoneSheet, openCount } from "./strength-done";
+import { withTransition } from "@/lib/ui/transition";
+import { flushSync } from "react-dom";
 
 type Time = 30 | 45 | 60;
 type Where = "gym" | "home";
@@ -144,7 +146,7 @@ export function StrengthPlanner({ plan, weekPicker, logged = [] }: { plan: Stren
   return (
     <>
       {w ? (
-        <button type="button" onClick={() => setOpen(plan.today)} className="card block w-full space-y-2 text-left">
+        <button type="button" onClick={() => withTransition(() => flushSync(() => setOpen(plan.today)))} className="card block w-full space-y-2 text-left">
           <div className="eyebrow">Today{w.minutes ? ` · about ${w.minutes} min` : ""}{w.day.light ? " · light" : ""}</div>
           <h2 className="text-xl font-semibold">{w.day.title}</h2>
           {w.why.map((x) => <p key={x} className="muted text-sm">{x}</p>)}
@@ -182,13 +184,13 @@ export function StrengthPlanner({ plan, weekPicker, logged = [] }: { plan: Stren
             const Row = tappable ? "button" : "div";
             return (
               <li key={d.date}>
-                <Row type={tappable ? "button" : undefined} onClick={tappable ? () => (lg ? setDone(d.date) : setOpen(d.date)) : undefined} className="flex w-full items-start gap-3 py-2.5 text-left text-sm">
+                <Row type={tappable ? "button" : undefined} onClick={tappable ? () => withTransition(() => flushSync(() => (lg ? setDone(d.date) : setOpen(d.date)))) : undefined} className="flex w-full items-start gap-3 py-2.5 text-left text-sm">
                   <span className="muted w-10 shrink-0">{dayShort(d.date)}</span>
                   <div className="min-w-0 flex-1">
                     <div className={d.session ? "font-medium" : "muted"}>{d.done ? `${d.done} ✓` : d.title ?? "No strength"}{d.light && !d.done ? " · light" : ""}</div>
                     <div className="muted truncate text-xs">Run: {d.run ? d.run.title : "none"}</div>
                     {d.mobility && <div className="muted truncate text-xs">Runna: {d.mobility}</div>}
-                    {d.recovery && <div className="mt-0.5 text-xs" style={{ color: "#30b0c7" }}>{d.recovery}</div>}
+                    {d.recovery && <div className="mt-0.5 text-xs text-good">{d.recovery}</div>}
                     {d.why && !d.done && <div className="muted mt-0.5 text-xs">{d.why}</div>}
                     {lg && <div className="text-accent mt-0.5 text-xs font-medium">{openCount(lg.checkIn) ? "Tap for the coach's review and a quick check-in" : "Tap for your sets and the coach's review"}</div>}
                     {!d.done && d.flags[0] && <div className="text-warn mt-0.5 text-xs">{d.flags[0]}</div>}

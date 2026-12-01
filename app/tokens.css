@@ -1,0 +1,62 @@
+/*
+ * Claudio PT design tokens (U3/U10/U12). Every colour, the type scale, spacing and radius live here; globals.css and
+ * the components use these names. Text colours meet WCAG 2.2 AA (4.5:1) on the page, card and inset backgrounds,
+ * in light and dark. Status colours: red only for pain or warnings, amber for under target or recovering, green for
+ * on target, and neutral (muted) for "plenty".
+ */
+@theme {
+  --color-accent: #a5502f;   /* terracotta: 4.8:1 on cards, white text on it 5.5:1 */
+  --color-good: #1e7b3c;     /* on target */
+  --color-warn: #965200;     /* under target, recovering */
+  --color-bad: #c4291f;      /* pain, warnings */
+  --color-plenty: #66635b;   /* above target: neutral, not a colour */
+  --color-ring-gym: #2b2a27;
+  --color-ring-sleep: #2b2a27;
+}
+
+:root {
+  /* Surfaces and text */
+  --bg: #faf9f5;
+  --card: #f0eee6;
+  --fill: #ffffff;
+  --ink: #2b2a27;
+  --muted: #66635b;          /* secondary text: 5.2:1 on cards (was 3.7:1) */
+  --line: #e3e0d6;
+  --track: #e6e3da;
+
+  /* Type scale */
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Source Serif Pro", Georgia, serif;
+  --text-xs: 12px; --text-sm: 14px; --text-base: 16px; --text-lg: 17px; --text-xl: 21px; --text-2xl: 28px; --text-title: 38px;
+
+  /* Spacing and radius */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px;
+  --radius-sm: 12px; --radius-md: 18px; --radius-card: 28px; --radius-pill: 999px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  color-scheme: light;
+}
+
+/* Dark mode follows the phone: warm charcoal, cream text, the same terracotta, lifted for contrast. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #262624;
+    --card: #30302e;
+    --fill: #3a3a37;
+    --ink: #f0eee6;
+    --muted: #b3b0a6;
+    --line: #45443f;
+    --track: #45443f;
+    --color-accent: #eb9276;
+    --color-good: #30d158;
+    --color-warn: #ffd60a;
+    --color-bad: #ff7b73;
+    --color-plenty: #b3b0a6;
+    --color-ring-gym: #f0eee6;
+    --color-ring-sleep: #f0eee6;
+    color-scheme: dark;
+  }
+  /* White on the lighter dark-mode accent is too faint: use near-black on filled accent buttons. */
+  .bg-accent.text-white { color: #1f1e1c; }
+}

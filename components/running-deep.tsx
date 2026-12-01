@@ -82,7 +82,7 @@ export function LeversCard({ p, updated }: { p: Prediction; updated: string | nu
           </li>
         ); })}
       </ul>
-      <div className="muted space-y-1 rounded-xl bg-[var(--fill)] p-3 text-xs leading-relaxed">
+      <div className="muted space-y-1 border-t line pt-3 text-xs leading-relaxed">
         <p><b>Could save</b>: how much faster your London estimate would be if this were perfect from now on. For example, 100% of plan runs instead of 75%.</p>
         <p><b>Worth</b>: time the estimate already assumes you&apos;ll gain by doing it. Skip it and the estimate gets this much slower.</p>
         <p><b>On track</b>: nothing left to gain here. Keep it up.</p>
@@ -286,7 +286,7 @@ export function SessionCard({ d, k, title, open = false, id }: { d: RunningDash;
     <Fold id={id} open={open} title={title} right={when} preview={`${k.title} · why it's there and how to run it`}>
       <div className="font-semibold">{k.title}</div>
       {segs.length > 0 && (
-        <ul className="space-y-1 rounded-xl bg-[var(--fill)] p-3 text-sm">
+        <ul className="space-y-1 border-t line pt-3 text-sm">
           {segs.map((s, i) => (
             <li key={i} className="flex justify-between gap-3">
               <span>{s.reps ? `${s.reps} × ` : ""}{s.km !== undefined ? (s.km < 1 ? `${Math.round(s.km * 1000)} m` : `${s.km} km`) : `${s.minutes} min`}</span>

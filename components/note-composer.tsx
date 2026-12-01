@@ -22,6 +22,7 @@ export function NoteComposer({ date, sessionRef, planned, done, suggestedSwap, i
   const router = useRouter();
   const [kind, setKind] = useState<NoteKind | null>(null);
   const [text, setText] = useState("");
+  const [nudge, setNudge] = useState(false);
   const [from, setFrom] = useState(suggestedSwap?.planned ?? planned[0] ?? "");
   const [to, setTo] = useState(suggestedSwap?.done ?? done[0] ?? "");
   const [area, setArea] = useState<PainArea | null>(null);
@@ -95,8 +96,11 @@ export function NoteComposer({ date, sessionRef, planned, done, suggestedSwap, i
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="Your note"
             placeholder={kind === "question" ? "Your question for the weekly check-in" : kind === "context" ? "e.g. full backpack, gym was packed, short on sleep" : "Anything else (optional)"}
             className="w-full rounded-xl border line p-2.5 text-sm" />
-          <button type="button" onClick={save} disabled={!ready || busy}
-            className={`rounded-full px-4 py-2 text-sm font-medium ${ready ? "bg-accent text-white" : "border line muted"}`}>{busy ? "Saving…" : "Save note"}</button>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => (ready ? save() : setNudge(true))} disabled={busy} aria-disabled={!ready}
+              className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-white">{busy ? "Saving…" : "Save note"}</button>
+            {nudge && !ready && <span className="text-warn text-xs">{kind === "swap" ? "Pick both exercises first." : "Write a few words first."}</span>}
+          </div>
         </>
       )}
 

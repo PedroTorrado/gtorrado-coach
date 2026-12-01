@@ -35,7 +35,7 @@ export function TodayCallCard({ c }: { c: TodayCall }) {
 export function PlanCard({ t, supplements }: { t: TodayData; supplements: string[] }) {
   const gymDone = t.todaysActivities.some((a) => (a.type ?? "").includes("strength"));
   const Item = ({ href, kind, title, sub, done }: { href: string; kind: string; title: string; sub?: string; done: boolean }) => (
-    <Link href={href} className="flex items-center gap-3 rounded-xl bg-[var(--fill)] p-3">
+    <Link href={href} className="flex items-center gap-3 border-t line pt-3">
       <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 text-xs ${done ? "border-good bg-good text-white" : "border-[var(--muted)]"}`} aria-hidden>{done ? "✓" : ""}</span>
       <span className="min-w-0 flex-1">
         <span className="muted block text-xs">{kind}</span>
