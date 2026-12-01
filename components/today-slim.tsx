@@ -4,7 +4,8 @@ import type { Game } from "@/lib/game";
 import type { DayReview } from "@/lib/review";
 import type { TodayData } from "@/lib/today";
 import type { TodayCall } from "@/lib/today-call";
-import { CoachReviewBlock } from "./day";
+import { RunReview } from "./run-review";
+import { shortReview } from "@/lib/review/short";
 import { RingSvg } from "./game";
 import { SupplementChecklist } from "./supplements";
 
@@ -70,14 +71,7 @@ export function LastSessionCard({ days, bare = false }: { days: { today: DayRevi
         <span className="muted shrink-0 text-xs">{when}{w.time ? ` · ${w.time}` : ""}</span>
       </div>
       <div className="font-semibold">{name}</div>
-      {w.stats && <p className="muted text-xs tabular-nums">{w.stats}</p>}
-      <details className="group">
-        <summary className="cursor-pointer list-none">
-          <p className="text-[17px] leading-snug group-open:hidden" style={{ fontFamily: "var(--serif)" }}>{headline}</p>
-          <span className="text-accent mt-1.5 inline-block text-sm font-medium group-open:hidden">See more</span>
-        </summary>
-        <CoachReviewBlock r={{ ...r, headline }} />
-      </details>
+      <RunReview r={shortReview({ ...r, headline })} stats={w.stats} />
     </section>
   );
 }

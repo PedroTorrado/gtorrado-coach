@@ -3,7 +3,8 @@ import type { Prediction } from "@/lib/predict";
 import { raceWeekTips, type TuneUp } from "@/lib/races";
 import type { RunningDash } from "@/lib/dash/running";
 import { addDays } from "@/lib/dates";
-import { CoachReviewBlock } from "./day";
+import { RunReview } from "./run-review";
+import { shortReview } from "@/lib/review/short";
 import { Fold } from "./fold";
 import { NoteItem, type ReplyView } from "./notes";
 import { clock, hmsClock, perKm } from "./dash";
@@ -240,8 +241,7 @@ export function WeekRunsCard({ d, replies = {} }: { d: RunningDash; replies?: Re
                   <span className="muted -ml-1 text-base leading-none transition-transform group-open:rotate-90" aria-hidden>›</span>
                 </summary>
                 <div className="space-y-3 px-3 pt-1 pb-3">
-                  {r.session.stats && <p className="muted text-xs tabular-nums">{r.session.stats}</p>}
-                  {r.session.review ? <CoachReviewBlock r={r.session.review} /> : <p className="muted text-sm">No review for this one yet.</p>}
+                  {r.session.review ? <RunReview r={shortReview(r.session.review)} stats={r.session.stats} /> : <p className="muted text-sm">No review for this one yet.</p>}
                   <div className="border-t border-[var(--line)] pt-3">
                     <ul><NoteItem date={r.date} replies={replies[r.date] ?? []}
                       note={{ code: "session-review", level: "info", text: (replies[r.date] ?? []).length ? "Your comments on this session" : "Does this review match how it felt? Tell the coach: heat, fatigue, a niggle, a watch glitch…" }} /></ul>
@@ -264,9 +264,8 @@ export function LastRunCard({ s, today, replies = [] }: { s: NonNullable<Running
     <Fold title="Last session" right={when} preview={`${s.title}${s.review ? ` · ${s.review.headline}` : ""}`}>
       <div>
         <div className="font-semibold">{s.title}</div>
-        {s.stats && <p className="muted text-xs tabular-nums">{s.stats}</p>}
       </div>
-      {s.review ? <CoachReviewBlock r={s.review} /> : <p className="muted text-sm">No review for this one yet.</p>}
+      {s.review ? <RunReview r={shortReview(s.review)} stats={s.stats} /> : <p className="muted text-sm">No review for this one yet.</p>}
       <div className="border-t border-[var(--line)] pt-3">
         <ul><NoteItem date={s.date} replies={replies}
           note={{ code: "session-review", level: "info", text: replies.length ? "Your comments on this session" : "Does this review match how it felt? Tell the coach: heat, fatigue, a niggle, a watch glitch…" }} /></ul>
