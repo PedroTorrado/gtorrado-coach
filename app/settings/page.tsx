@@ -7,6 +7,11 @@ import { aiEnabled } from "@/lib/ai/flag";
 import { monthCost } from "@/lib/ai/llm";
 import { getSetting } from "@/lib/settings";
 import { calendarStatus } from "@/lib/strength-calendar";
+import { HevyNames } from "@/components/hevy-names";
+import { hevyKey, hevyOverrides, hevyTemplates } from "@/lib/hevy/api";
+import { hevyNames, partsOf, warmupExercise } from "@/lib/hevy/names";
+import { getStrengthPlan } from "@/lib/strength-plan";
+import { defaultSession, toExercise } from "@/lib/strength-templates";
 
 export const dynamic = "force-dynamic";
 
@@ -14,14 +19,24 @@ const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
 
 export default async function Settings() {
-  const [cost, google, calSynced, garmin, jobs, strengthCal] = await Promise.all([
+  const [cost, google, calSynced, garmin, jobs, strengthCal, hevySynced, overrides, templates, plan] = await Promise.all([
     monthCost(),
     hasRefreshToken(),
     getSetting("calendar_synced_at"),
     lastSync().catch(() => ({ lastSyncUtc: null, lastError: "Garmin tables not found in the database" })),
     db().select().from(schema.jobRuns).orderBy(desc(schema.jobRuns.createdAt)).limit(5),
     calendarStatus(),
+    getSetting("hevy_last_sync"),
+    hevyOverrides().catch(() => ({} as Record<string, string>)),
+    hevyTemplates().catch(() => []),
+    getStrengthPlan().catch(() => null),
   ]);
+  // Every exercise in the plan (the three sessions and the home ones), once, with its Hevy name.
+  const planRows = (["lower", "upper", "full"] as const).flatMap((t) => defaultSession(t).items.map((i) => toExercise(i, [])));
+  const loggedNames = Object.values(plan?.hevy ?? {}).filter((h) => h.source === "logged").map((h) => h.name);
+  const names = { ...hevyNames(planRows, overrides, loggedNames), ...(plan?.hevy ?? {}) };
+  const parts = [...new Set(planRows.flatMap((e) => { const w = warmupExercise(e.name, e.target); return w ? [w] : /warm-?up/i.test(e.name) ? [] : partsOf(e.name); })
+    .concat(Object.keys(plan?.hevy ?? {}).filter((k) => !/warm-?up/i.test(k))))];
   return (
     <div className="space-y-3 pb-6">
       <h1 className="large-title">Settings</h1>
@@ -50,6 +65,17 @@ export default async function Settings() {
           : strengthCal.last ? (strengthCal.last.ok ? `last updated ${when(strengthCal.last.at)}` : <span className="text-bad">failed {when(strengthCal.last.at)}: {strengthCal.last.message}</span>) : "not run yet"}</p>
         {strengthCal.allowed && <ActionButton url="/api/strength-calendar/sync" label="Put my strength plan on Google Calendar now" done="Done" />}
         <ActionButton url="/api/knowledge/reload" label="Reload knowledge docs" done="Loaded" />
+      </section>
+
+      <section className="card space-y-2">
+        <h2 className="font-semibold">Hevy</h2>
+        <p className="text-sm">{hevyKey() ? `Connected to the Hevy API (read only), last read ${when(hevySynced)}.` : "Reading your Hevy sets from Garmin (via hevy2garmin). Add HEVY_API_KEY in Vercel to read Hevy directly."}</p>
+        {hevyKey() && <ActionButton url="/api/hevy/sync" label="Sync Hevy now" done="Synced" />}
+        <details className="group">
+          <summary className="text-accent cursor-pointer list-none text-sm font-medium">Hevy names for your plan ›</summary>
+          <p className="muted mt-2 text-xs">The app shows each exercise under its Hevy name. If one doesn&apos;t match what you pick in Hevy, change it here. Clear a box to go back to the default.</p>
+          <HevyNames rows={parts.map((p) => ({ plan: p, hevy: names[p] ?? { name: p, source: "plan" as const } }))} templates={templates.map((t) => ({ id: t.id, title: t.title }))} />
+        </details>
       </section>
 
       {jobs.length > 0 && (

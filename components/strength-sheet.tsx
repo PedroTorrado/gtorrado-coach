@@ -10,6 +10,9 @@ import type { LoggedView } from "@/lib/strength-log-load";
 import { DoneSheet, openCount } from "./strength-done";
 import { withTransition } from "@/lib/ui/transition";
 import { flushSync } from "react-dom";
+import { gymRows } from "@/lib/hevy/format";
+import type { HevyName } from "@/lib/hevy/names";
+import { GymView } from "./gym-view";
 
 type Time = 30 | 45 | 60;
 type Where = "gym" | "home";
@@ -68,7 +71,7 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
   );
 }
 
-function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; onClose: () => void }) {
+function Sheet({ w, home, hevy, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; hevy: Record<string, HevyName>; onClose: () => void }) {
   // GT's default is 45 minutes (60 decided on the day); home sessions are 30.
   const start: Time = w.day.session?.startsWith("home") ? 30 : 45;
   const [time, setTime] = useState<Time>(start);
@@ -76,11 +79,14 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
   const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");
   const r = useMemo(() => adjust(w, home, { time, feel, where }), [w, home, time, feel, where]);
   const [openEx, setOpenEx] = useState<string | null>(null);
+  const [gym, setGym] = useState(false);
+  const rows = useMemo(() => gymRows(r.exercises, hevy), [r.exercises, hevy]);
+  const heading = where === "home" && !w.day.session?.startsWith("home") ? `Home: ${LEGS.includes(w.day.session ?? "") ? "legs + core" : "upper + core"}` : w.day.title ?? "Strength";
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !gym && onClose();
     document.addEventListener("keydown", k); document.body.style.overflow = "hidden";
     return () => { document.removeEventListener("keydown", k); document.body.style.overflow = ""; };
-  }, [onClose]);
+  }, [onClose, gym]);
   // Portal to <body>: the page's entrance animation transforms <main>, which would trap a fixed overlay inside it.
   return createPortal(
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={`${w.day.title} workout`} onClick={onClose}>
@@ -89,7 +95,7 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="eyebrow">{dayName(w.day.date)} · about {r.minutes} min</div>
-            <h2 className="mt-0.5 text-2xl font-semibold">{where === "home" && !w.day.session?.startsWith("home") ? `Home: ${LEGS.includes(w.day.session ?? "") ? "legs + core" : "upper + core"}` : w.day.title}</h2>
+            <h2 className="mt-0.5 text-2xl font-semibold">{heading}</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--card)] muted">✕</button>
         </div>
@@ -105,29 +111,46 @@ function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home
         </div>
 
         {r.notes.length > 0 && <div className="mt-4 space-y-0.5">{r.notes.map((x) => <p key={x} className="text-sm text-accent">{x}</p>)}</div>}
-        <p className="muted mt-3 text-xs">Tap an exercise for how to do it and why it's in your plan.</p>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <p className="muted text-xs">Named as in Hevy. Tap an exercise for how to do it and why.</p>
+          {rows.length > 0 && <button type="button" onClick={() => withTransition(() => flushSync(() => setGym(true)))} className="bg-accent shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium text-white">Gym view</button>}
+        </div>
         <ol className="mt-2 space-y-3">
-          {r.exercises.map((e, i) => (
-            <li key={e.name}>
-              <button type="button" onClick={() => setOpenEx(openEx === e.name ? null : e.name)} aria-expanded={openEx === e.name} className="flex w-full gap-3 text-left">
-                <span className="muted w-5 shrink-0 pt-0.5 text-sm tabular-nums">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium">{e.name}</div>
-                  <div className="text-accent text-sm font-medium">{e.target}</div>
-                  {e.rx && <div className="muted text-xs">{e.rx}</div>}
-                  {e.inRests && <div className="muted text-xs">Between sets of {e.inRests.toLowerCase()}, same station</div>}
-                  {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
-                  {e.coach && <div className="text-xs font-medium" style={{ color: "var(--ink)" }}><span className="text-accent">Coach: </span>{e.coach}</div>}
-                </div>
-                <span className={`muted shrink-0 pt-0.5 text-xs transition-transform ${openEx === e.name ? "rotate-90" : ""}`} aria-hidden>›</span>
-              </button>
-              {openEx === e.name && <Guides row={/warm/i.test(e.name) ? `${e.name}: ${e.target}` : e.name} />}
-            </li>
-          ))}
+          {r.exercises.map((e, i) => {
+            const row = rows[i];
+            const grouped = row && row.group && row.lines.length > 1;
+            const planWords = row?.lines.filter((l) => l.hevy.toLowerCase() !== l.plan.toLowerCase()).map((l) => l.plan) ?? [];
+            return (
+              <li key={e.name}>
+                <button type="button" onClick={() => setOpenEx(openEx === e.name ? null : e.name)} aria-expanded={openEx === e.name} className="flex w-full gap-3 text-left">
+                  <span className="muted w-5 shrink-0 pt-0.5 text-sm tabular-nums">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    {grouped && <div className="eyebrow !text-[11px]">{row.group === "core" ? "Superset · core" : row.group === "plyos" ? "Plyos" : "Superset"}</div>}
+                    <div className={grouped ? "space-y-1 border-l-2 border-accent pl-2.5" : ""}>
+                      {(row?.lines ?? [{ hevy: e.name, sets: e.target, plan: e.name, mapped: "plan" as const }]).map((l) => (
+                        <div key={l.hevy + l.plan}>
+                          <div className="font-medium">{l.hevy}</div>
+                          <div className="text-accent text-sm font-medium tabular-nums">{l.sets}</div>
+                        </div>
+                      ))}
+                    </div>
+                    {planWords.length > 0 && <div className="muted text-xs">Plan: {planWords.join(" + ")}</div>}
+                    {e.rx && <div className="muted text-xs">{e.rx}</div>}
+                    {e.inRests && <div className="muted text-xs">Between sets of {e.inRests.toLowerCase()}, same station</div>}
+                    {e.last && <div className="muted text-xs">Last time: {e.last}</div>}
+                    {e.coach && <div className="text-xs font-medium" style={{ color: "var(--ink)" }}><span className="text-accent">Coach: </span>{e.coach}</div>}
+                  </div>
+                  <span className={`muted shrink-0 pt-0.5 text-xs transition-transform ${openEx === e.name ? "rotate-90" : ""}`} aria-hidden>›</span>
+                </button>
+                {openEx === e.name && <Guides row={/warm/i.test(e.name) ? `${e.name}: ${e.target}` : e.name} />}
+              </li>
+            );
+          })}
         </ol>
         {r.exercises.length === 0 && <p className="muted mt-3 text-sm">No logged session of this type in Hevy yet, so follow the plan in Hevy.</p>}
         <p className="muted mt-4 text-xs">Warm up 5-8 minutes first. Stop if anything hurts sharply. Not medical advice.</p>
       </div>
+      {gym && <GymView title={heading} date={dayName(w.day.date)} rows={rows} onClose={() => withTransition(() => flushSync(() => setGym(false)))} />}
     </div>,
     document.body,
   );
@@ -230,7 +253,7 @@ export function StrengthPlanner({ plan, weekPicker, logged = [] }: { plan: Stren
         </section>
       )}
 
-      {sel && <Sheet w={sel} home={plan.home} onClose={() => setOpen(null)} />}
+      {sel && <Sheet w={sel} home={plan.home} hevy={plan.hevy ?? {}} onClose={() => setOpen(null)} />}
       {doneSel && <DoneSheet v={doneSel} onClose={() => setDone(null)} />}
     </>
   );

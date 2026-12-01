@@ -238,3 +238,21 @@ export const bodyEntries = app.table("body_entries", {
   waistCm: doublePrecision("waist_cm"),
   createdAt: created(),
 }, (t) => [index("body_entries_date").on(t.date)]);
+
+/** H1: GT's own plan exercise → Hevy exercise mapping (Settings → Hevy names). Only rows GT changed live here. */
+export const hevyExerciseMap = app.table("hevy_exercise_map", {
+  planName: text("plan_name").primaryKey(), // lower-case plan wording, e.g. "back squat"
+  hevyTitle: text("hevy_title").notNull(),
+  templateId: text("template_id"), // Hevy exercise_template_id, when the API is on
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** H1: workouts read straight from the Hevy API (only with HEVY_API_KEY). The Garmin description stays the fallback. */
+export const hevyWorkouts = app.table("hevy_workouts", {
+  id: text("id").primaryKey(), // Hevy workout id
+  date: date("date").notNull(), // London date of start_time
+  title: text("title").notNull(),
+  startTime: timestamp("start_time", { withTimezone: true }).notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("hevy_workouts_date").on(t.date)]);

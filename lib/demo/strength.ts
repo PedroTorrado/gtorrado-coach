@@ -8,6 +8,7 @@ import type { MenuItem } from "../meals-list";
 import { muscleStatus, phaseOf, planFromHistory, type Logged } from "../muscles";
 import { targets } from "../nutrition";
 import { answerNote } from "../coach/notes";
+import { hevyNames } from "../hevy/names";
 import type { NoteView } from "../session-notes";
 import { buildWeek, homeSessions, parseSession, todayWorkout, type StrengthPlan, type TodayWorkout } from "../strength-plan";
 
@@ -55,9 +56,12 @@ export function demoStrengthPlan(today = DEMO_STRENGTH_TODAY): StrengthPlan {
     w.muscles = st;
     workouts[d.date] = w;
   }
+  const home = homeSessions();
+  const logged = [...hist].reverse().flatMap((a) => (a.description ? parseSession(a.description).map((e) => e.name) : []));
   return {
     today, weeks: [{ start, days: week.days }], preview: week.days.filter((d) => d.date >= today), workouts,
-    home: homeSessions(), workout: workouts[today] ?? null, next: week.days.find((d) => d.date > today && d.session && !d.done) ?? null,
+    hevy: hevyNames([...Object.values(workouts).flatMap((w) => w.exercises), ...home.legs, ...home.upper], {}, logged),
+    home, workout: workouts[today] ?? null, next: week.days.find((d) => d.date > today && d.session && !d.done) ?? null,
   };
 }
 

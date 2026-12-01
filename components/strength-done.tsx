@@ -9,6 +9,7 @@ import { NoteComposer } from "./note-composer";
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 const ARROW = { up: { t: "↑", c: "text-good" }, same: { t: "=", c: "muted" }, down: { t: "↓", c: "text-warn" }, new: { t: "•", c: "muted" } } as const;
 const QUESTIONS = ["rpe", "feel", "pain", "finished"] as const;
+const STATUS = { done: { t: "Done ✓", c: "text-good" }, swapped: { t: "Swapped", c: "text-warn" }, missed: { t: "Not done", c: "muted" }, extra: { t: "Extra", c: "muted" } } as const;
 export const openCount = (c: CheckIn) => QUESTIONS.filter((k) => c[k] === null).length;
 
 function Choice<T extends string | number>({ label, value, options, onChange, cols }: { label: string; value: T | null; options: [T, string][]; onChange: (v: T) => void; cols?: number }) {
@@ -93,6 +94,28 @@ export function DoneSheet({ v, onClose }: { v: LoggedView; onClose: () => void }
           </ul>
           {hardMin > 0 && s.avgHr && <p className="muted text-xs">Heart rate: average {s.avgHr}, max {s.maxHr ?? "–"} bpm, {hardMin} min in zone 3 or above.</p>}
         </section>
+
+        {v.vsPlan && v.vsPlan.plannedCount > 0 && (
+          <section className="mt-6 space-y-2">
+            <div className="flex items-baseline justify-between">
+              <div className="eyebrow">Planned vs done</div>
+              <span className="muted text-xs tabular-nums">{v.vsPlan.doneCount} of {v.vsPlan.plannedCount} as planned</span>
+            </div>
+            <ol className="divide-y divide-[var(--line)] text-sm">
+              {v.vsPlan.rows.map((r) => (
+                <li key={r.hevy + r.status} className="py-2">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span className={`min-w-0 font-medium ${r.status === "missed" ? "muted line-through" : ""}`}>{r.hevy}</span>
+                    <span className={`shrink-0 text-xs font-medium ${STATUS[r.status].c}`}>{STATUS[r.status].t}</span>
+                  </div>
+                  {r.planned && <div className="muted text-xs tabular-nums">Plan: {r.planned}</div>}
+                  {r.done && <div className="text-xs tabular-nums">Done: {r.done.filter((x) => !x.startsWith("W ")).join(", ")}</div>}
+                  {r.instead && <div className="text-xs tabular-nums"><span className="text-warn font-medium">Instead: {r.instead.name}</span> · {r.instead.sets.filter((x) => !x.startsWith("W ")).join(", ")}</div>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
 
         <section className="mt-6 space-y-3">
           <div className="eyebrow">What you did</div>

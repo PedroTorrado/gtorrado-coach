@@ -50,6 +50,13 @@
       "when": 1796145111758,
       "tag": "0006_v2_phase1",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796149785468,
+      "tag": "0007_v2_phase2_hevy",
+      "breakpoints": true
     }
   ]
 }
