@@ -40,7 +40,8 @@ export async function syncCalendars(): Promise<Record<string, number>> {
 }
 
 export async function storeEvents(key: Key, events: GEvent[], from: string): Promise<number> {
-  const live = events.filter((e) => e.status !== "cancelled" && (e.start.date || e.start.dateTime));
+  // The strength sessions this app writes to GT's calendar are already in the app: don't read them back.
+  const live = events.filter((e) => e.status !== "cancelled" && (e.start.date || e.start.dateTime) && !e.extendedProperties?.private?.claudio);
   const gone = events.filter((e) => e.status === "cancelled").map((e) => `${key}:${e.id}`);
   const d = db();
   if (gone.length) {

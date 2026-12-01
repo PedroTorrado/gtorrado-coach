@@ -1,10 +1,13 @@
-/** Google OAuth (sign-in + Calendar read-only) and the Calendar API, without an auth library. */
+/** Google OAuth (sign-in, Calendar read, and writing the strength events) and the Calendar API, without an auth library. */
 import { decrypt, encrypt } from "./crypto";
 import { env } from "./env";
 import { getSetting, setSetting } from "./settings";
 
-const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.readonly"];
+// calendar.events lets the app add GT's planned strength sessions to their own calendar (it can't touch calendar settings).
+export const WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+const SCOPES = ["openid", "email", "https://www.googleapis.com/auth/calendar.readonly", WRITE_SCOPE];
 const REFRESH_KEY = "google_refresh_token";
+const SCOPES_KEY = "google_scopes";
 
 export function redirectUri() {
   return `${env("APP_URL")}/api/auth/callback`;
@@ -48,11 +51,23 @@ export async function exchangeCode(code: string): Promise<{ email: string; hasCa
   const email = String(claims.email).toLowerCase();
   if (email !== env("ALLOWED_EMAIL").toLowerCase()) return { email, hasCalendar: false };
   if (t.refresh_token) await setSetting(REFRESH_KEY, encrypt(t.refresh_token));
+  if (t.scope) await setSetting(SCOPES_KEY, t.scope);
   return { email, hasCalendar: (t.scope ?? "").includes("calendar.readonly") };
 }
 
 export async function hasRefreshToken() {
   return Boolean(await getSetting(REFRESH_KEY));
+}
+
+/** True once GT has signed in again and allowed the app to add events. */
+export async function canWriteCalendar() {
+  const [token, scopes] = await Promise.all([getSetting(REFRESH_KEY), getSetting(SCOPES_KEY)]);
+  return Boolean(token) && (scopes ?? "").includes(WRITE_SCOPE);
+}
+
+/** Ask Google for consent (and so a fresh refresh token) until the stored token also covers writing events. */
+export async function needsConsent() {
+  return !(await canWriteCalendar());
 }
 
 let cached: { token: string; exp: number } | null = null;
@@ -73,10 +88,46 @@ async function gcal<T>(path: string, params: Record<string, string> = {}): Promi
   return r.json();
 }
 
+/** Write to the Calendar API. Returns null for a 404/410 (the event was deleted in Google). */
+async function gcalWrite<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T | null> {
+  const r = await fetch(`https://www.googleapis.com/calendar/v3${path}`, {
+    method,
+    headers: { authorization: `Bearer ${await accessToken()}`, ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 404 || r.status === 410) return null;
+  if (!r.ok) throw new Error(`Google Calendar ${r.status}: ${await r.text()}`);
+  return method === "DELETE" ? ({} as T) : r.json();
+}
+
+/** An event the app writes: all-day (date) or timed (dateTime in London). */
+export type NewEvent = {
+  summary: string; description: string; colorId?: string;
+  start: { date: string } | { dateTime: string; timeZone: string };
+  end: { date: string } | { dateTime: string; timeZone: string };
+  extendedProperties?: { private: Record<string, string> };
+};
+
+export async function insertEvent(calendarId: string, e: NewEvent): Promise<GEvent> {
+  return (await gcalWrite<GEvent>("POST", `/calendars/${encodeURIComponent(calendarId)}/events`, e))!;
+}
+
+/** Null when the event no longer exists. */
+export async function patchEvent(calendarId: string, id: string, e: Partial<NewEvent>): Promise<GEvent | null> {
+  const r = await gcalWrite<GEvent>("PATCH", `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`, e);
+  // A deleted event can still be fetched as "cancelled"; treat it as gone.
+  return r && r.status === "cancelled" ? null : r;
+}
+
+export async function deleteEvent(calendarId: string, id: string): Promise<void> {
+  await gcalWrite("DELETE", `/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(id)}`);
+}
+
 export type GCalendar = { id: string; summary: string; primary?: boolean };
 export type GEvent = {
   id: string; status: string; summary?: string; description?: string; location?: string; updated: string;
   start: { date?: string; dateTime?: string }; end: { date?: string; dateTime?: string };
+  extendedProperties?: { private?: Record<string, string> };
 };
 
 export async function listCalendars(): Promise<GCalendar[]> {
