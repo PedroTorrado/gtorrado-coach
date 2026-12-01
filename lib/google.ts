@@ -137,12 +137,14 @@ export async function listCalendars(): Promise<GCalendar[]> {
   return r.items;
 }
 
-export async function listEvents(calendarId: string, timeMin: string, timeMax: string): Promise<GEvent[]> {
+export async function listEvents(calendarId: string, timeMin: string, timeMax: string, opts: { tag?: string } = {}): Promise<GEvent[]> {
   const out: GEvent[] = [];
   let pageToken: string | undefined;
   do {
     const r = await gcal<{ items: GEvent[]; nextPageToken?: string }>(`/calendars/${encodeURIComponent(calendarId)}/events`, {
-      timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "250", showDeleted: "true",
+      timeMin, timeMax, singleEvents: "true", orderBy: "startTime", maxResults: "250",
+      // With a tag: only the live events the app made (extendedProperties.private.claudio = tag).
+      ...(opts.tag ? { privateExtendedProperty: `claudio=${opts.tag}`, showDeleted: "false" } : { showDeleted: "true" }),
       ...(pageToken ? { pageToken } : {}),
     });
     out.push(...r.items);

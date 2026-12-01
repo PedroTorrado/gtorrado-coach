@@ -1,5 +1,5 @@
 /**
- * Puts GT's strength week on their own Google Calendar (primary calendar):
+ * Puts GT's strength week on their "2027 London Strength Plan" Google calendar:
  * - a planned session is an all-day event on its day, with the exercises and targets;
  * - once the session is logged (Hevy or the watch), the same event moves to the real start and end time.
  * The app remembers which event it made for each day, so re-planning the week moves, renames or removes them.
@@ -8,8 +8,8 @@ import { addDays, londonDate } from "./dates";
 import { syncCalendarsIfDue } from "./calendar-sync";
 import { CALENDARS, env, TZ } from "./env";
 import { activities, type ActivitySummary } from "./garmin";
-import { canWriteCalendar, deleteEvent, insertEvent, listCalendars, listEvents, patchEvent, type NewEvent } from "./google";
-import { getSetting, setSetting } from "./settings";
+import { canWriteCalendar, deleteEvent, insertEvent, listCalendars, listEvents, patchEvent, type GEvent, type NewEvent } from "./google";
+import { getSetting, releaseLease, setSetting, takeLease } from "./settings";
 import { getSeason, getStrengthPlan, SNAPSHOT_KEY, type PlanDay, type TodayWorkout } from "./strength-plan";
 
 // The events go on GT's "2027 London Strength Plan" calendar (GT's choice, 1 Dec 2026), replacing the plan's own
@@ -20,6 +20,9 @@ export const TAKEOVER_FROM = "2026-11-30";
 export const NO_CALENDAR = `Create a calendar called "${OUT_NAME}" in Google Calendar`;
 const MAP_KEY = "strength_gcal";
 const STATUS_KEY = "strength_gcal_status";
+const LOCK_KEY = "strength_gcal_lock";
+const AGAIN_KEY = "strength_gcal_again";
+const TAG = "strength";
 const DONE_COLOUR = "2"; // Google's "Sage": a quiet green for sessions done
 
 type Stored = Record<string, { id: string; sig: string; cal?: string }>; // cal: calendar id, "primary" when missing
@@ -63,7 +66,7 @@ export function desiredEvents(days: PlanDay[], workouts: Record<string, TodayWor
         colorId: DONE_COLOUR,
         start: { dateTime: start, timeZone: TZ },
         end: { dateTime: localPlus(act.start_local!, mins), timeZone: TZ },
-        extendedProperties: { private: { claudio: "strength", state: "done" } },
+        extendedProperties: { private: { claudio: TAG, state: "done" } },
       };
       continue;
     }
@@ -83,7 +86,7 @@ export function desiredEvents(days: PlanDay[], workouts: Record<string, TodayWor
       description: lines.join("\n"),
       start: { date: d.date },
       end: { date: addDays(d.date, 1) },
-      extendedProperties: { private: { claudio: "strength", state: "planned" } },
+      extendedProperties: { private: { claudio: TAG, state: "planned" } },
     };
   }
   return out;
@@ -97,9 +100,55 @@ export function signature(e: NewEvent): string {
   return (h >>> 0).toString(36);
 }
 
-/** Bring the calendar in line with the season, up to two weeks after London. Past days that were never done are left alone. */
-export async function syncStrengthCalendar(today = londonDate()): Promise<{ created: number; updated: number; removed: number } | { skipped: string }> {
+const eventDay = (e: GEvent) => e.start.date ?? londonDate(new Date(e.start.dateTime!));
+
+/**
+ * Pure: one app event per day. Keeps the event the app remembers for that day (or the first one found),
+ * and lists every other app event on that day for deletion. Only ever sees events tagged by the app.
+ */
+export function dedupe(events: GEvent[], stored: Stored, cal: string): { stored: Stored; extra: string[] } {
+  const byDay = new Map<string, GEvent[]>();
+  for (const e of events) if (e.status !== "cancelled") byDay.set(eventDay(e), [...(byDay.get(eventDay(e)) ?? []), e]);
+  const out: Stored = { ...stored };
+  const extra: string[] = [];
+  for (const [d, evs] of byDay) {
+    const mine = stored[d] && (stored[d].cal ?? "primary") === cal ? evs.find((e) => e.id === stored[d].id) : undefined;
+    const keep = mine ?? evs[0];
+    // Adopted events get an empty signature, so the sync rewrites them to what the plan says now.
+    if (!mine) out[d] = { id: keep.id, sig: "", cal };
+    extra.push(...evs.filter((e) => e !== keep).map((e) => e.id));
+  }
+  return { stored: out, extra };
+}
+
+type SyncResult = { created: number; updated: number; removed: number } | { skipped: string };
+
+/**
+ * Bring the calendar in line with the season, up to two weeks after London. Past days that were never done are left alone.
+ * Only one sync runs at a time (page loads, the daily job and a week change can all start one): a sync asked for
+ * while another runs makes that one go round again, so the latest change still lands.
+ */
+export async function syncStrengthCalendar(today = londonDate(), opts: { queue?: boolean } = {}): Promise<SyncResult> {
   if (!(await canWriteCalendar())) return { skipped: "Google Calendar not allowed yet: sign in again" };
+  if (!(await takeLease(LOCK_KEY, 5 * 60_000))) {
+    if (opts.queue !== false) await setSetting(AGAIN_KEY, "1");
+    return { skipped: "Already updating your calendar: give it a minute" };
+  }
+  try {
+    let r: SyncResult;
+    let rounds = 0;
+    do {
+      await setSetting(AGAIN_KEY, "");
+      r = await syncOnce(today);
+      rounds++;
+    } while (rounds < 3 && (await getSetting(AGAIN_KEY)) === "1");
+    return r;
+  } finally {
+    await releaseLease(LOCK_KEY).catch(() => {});
+  }
+}
+
+async function syncOnce(today: string): Promise<SyncResult> {
   let stored: Stored = {};
   const next: Stored = {}, gone = new Set<string>();
   try {
@@ -114,8 +163,21 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
     ]);
     stored = raw ? JSON.parse(raw) : {};
     const days = season.weeks.flatMap((w) => w.days);
+    let removed = 0;
+    if (days.length) {
+      const from = `${days[0].date}T00:00:00Z`, to = `${addDays(days[days.length - 1].date, 2)}T00:00:00Z`;
+      // Duplicates (two syncs at once used to each add their own): keep one app event per day, delete the rest.
+      const d = dedupe(await listEvents(cal, from, to, { tag: TAG }), stored, cal);
+      for (const id of d.extra) { await deleteEvent(cal, id); removed++; }
+      stored = d.stored;
+      // The app no longer writes to the main calendar: clear any app events left there.
+      if (cal !== "primary") {
+        for (const e of await listEvents("primary", `${addDays(days[0].date, -30)}T00:00:00Z`, to, { tag: TAG })) { await deleteEvent("primary", e.id); removed++; }
+        for (const k of Object.keys(stored)) if ((stored[k].cal ?? "primary") === "primary") delete stored[k];
+      }
+    }
     const want = desiredEvents(days, plan.workouts, acts.slice().sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? "")), env("APP_URL"));
-    let created = 0, updated = 0, removed = 0;
+    let created = 0, updated = 0;
     for (const d of days) {
       let have: Stored[string] | undefined = stored[d.date];
       const e = want[d.date];
@@ -172,7 +234,8 @@ export async function syncStrengthCalendarIfDue(): Promise<void> {
   await syncCalendarsIfDue().catch((e) => console.error("calendar sync", e));
   const { allowed, last } = await calendarStatus();
   if (!allowed || (last && Date.now() - Date.parse(last.at) < 10 * 60_000)) return;
-  await syncStrengthCalendar().catch((e) => console.error("strength calendar", e));
+  // A page load changes nothing in the plan: if a sync is already running, that one is enough.
+  await syncStrengthCalendar(undefined, { queue: false }).catch((e) => console.error("strength calendar", e));
 }
 
 /**

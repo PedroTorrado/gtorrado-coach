@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { desiredEvents, localPlus, signature } from "./strength-calendar";
+import { dedupe, desiredEvents, localPlus, signature } from "./strength-calendar";
+import type { GEvent } from "./google";
 import type { PlanDay } from "./strength-plan";
 
 const day = (date: string, p: Partial<PlanDay> = {}): PlanDay => ({
@@ -45,5 +46,20 @@ describe("strength calendar", () => {
     const e = desiredEvents([day("2026-12-02", { mode: "gym", session: "a", title: "A" })], {}, [], "x")["2026-12-02"];
     expect(signature(e)).toBe(signature({ ...e }));
     expect(signature(e)).not.toBe(signature({ ...e, summary: "B" }));
+  });
+
+  it("keeps one app event per day and lists the others for deletion", () => {
+    const ev = (id: string, start: GEvent["start"]): GEvent => ({ id, status: "confirmed", updated: "", start, end: start });
+    const events = [
+      ev("a1", { date: "2026-12-02" }), ev("a2", { date: "2026-12-02" }), ev("a3", { date: "2026-12-02" }),
+      ev("b1", { dateTime: "2026-11-30T19:02:44Z" }), ev("b2", { dateTime: "2026-11-30T19:02:44Z" }),
+      ev("c1", { date: "2026-12-04" }),
+    ];
+    const stored = { "2026-12-02": { id: "a2", sig: "x", cal: "cal" }, "2026-11-30": { id: "gone", sig: "y", cal: "cal" } };
+    const r = dedupe(events, stored, "cal");
+    expect(r.extra.sort()).toEqual(["a1", "a3", "b2"]);
+    expect(r.stored["2026-12-02"]).toEqual({ id: "a2", sig: "x", cal: "cal" });
+    expect(r.stored["2026-11-30"]).toEqual({ id: "b1", sig: "", cal: "cal" });
+    expect(r.stored["2026-12-04"]).toEqual({ id: "c1", sig: "", cal: "cal" });
   });
 });
