@@ -9,7 +9,9 @@
 import { hevyPattern } from "../strength-templates";
 
 export type LoadKind = "barbell" | "db-pair" | "db-one" | "machine" | "body" | "time";
-type Known = { plan: RegExp; hevy: string; kind: LoadKind };
+type Known = { plan: RegExp; hevy: string; kind: LoadKind;
+  /** Which logged Hevy names count as this exercise (default: the plan's Hevy pattern). Keeps a seated row from standing in for the one-arm row. */
+  logged?: RegExp };
 
 /** Hevy library titles for every plan exercise (specific patterns first). */
 export const KNOWN: Known[] = [
@@ -21,13 +23,13 @@ export const KNOWN: Known[] = [
   { plan: /back squat|^squat/i, hevy: "Squat (Barbell)", kind: "barbell" },
   { plan: /backpack step-?ups?/i, hevy: "Step Up", kind: "body" },
   { plan: /step-?ups?/i, hevy: "Dumbbell Step Up", kind: "db-pair" },
-  { plan: /seated calf/i, hevy: "Seated Calf Raise", kind: "machine" },
-  { plan: /calf/i, hevy: "Standing Calf Raise", kind: "machine" },
+  { plan: /seated calf/i, hevy: "Seated Calf Raise", kind: "machine", logged: /seated calf/i },
+  { plan: /calf/i, hevy: "Standing Calf Raise", kind: "machine", logged: /standing calf|calf raise \(/i },
   { plan: /copenhagen/i, hevy: "Copenhagen Plank", kind: "time" },
   { plan: /incline (db|dumbbell)/i, hevy: "Incline Bench Press (Dumbbell)", kind: "db-pair" },
   { plan: /pulldown/i, hevy: "Lat Pulldown (Cable)", kind: "machine" },
-  { plan: /shoulder press/i, hevy: "Shoulder Press (Dumbbell)", kind: "db-pair" },
-  { plan: /preacher/i, hevy: "Preacher Curl (Barbell)", kind: "barbell" },
+  { plan: /shoulder press/i, hevy: "Shoulder Press (Dumbbell)", kind: "db-pair", logged: /shoulder press.*dumbbell|dumbbell.*shoulder press/i },
+  { plan: /preacher/i, hevy: "Preacher Curl (Barbell)", kind: "barbell", logged: /preacher/i },
   { plan: /pushdown/i, hevy: "Triceps Rope Pushdown", kind: "machine" },
   { plan: /rear delt/i, hevy: "Rear Delt Reverse Fly (Machine)", kind: "machine" },
   { plan: /hanging (leg|knee) raise/i, hevy: "Hanging Leg Raise", kind: "body" },
@@ -35,11 +37,11 @@ export const KNOWN: Known[] = [
   { plan: /hip thrust/i, hevy: "Hip Thrust (Machine)", kind: "machine" },
   { plan: /glute bridge/i, hevy: "Single Leg Glute Bridge", kind: "body" },
   { plan: /leg curl/i, hevy: "Lying Leg Curl (Machine)", kind: "machine" },
-  { plan: /bench press/i, hevy: "Bench Press (Barbell)", kind: "barbell" },
-  { plan: /one-?arm|db row|dumbbell row/i, hevy: "Dumbbell Row", kind: "db-one" },
+  { plan: /bench press/i, hevy: "Bench Press (Barbell)", kind: "barbell", logged: /^bench press( \(barbell\))?$/i },
+  { plan: /one-?arm|db row|dumbbell row/i, hevy: "Dumbbell Row", kind: "db-one", logged: /dumbbell row|one.?arm.*row|row \(dumbbell\)/i },
   { plan: /pull-?ups?/i, hevy: "Pull Up", kind: "body" },
   { plan: /back extension/i, hevy: "Back Extension (Hyperextension)", kind: "body" },
-  { plan: /hip abduction|abduction/i, hevy: "Hip Abduction (Machine)", kind: "machine" },
+  { plan: /hip abduction|abduction/i, hevy: "Hip Abduction (Machine)", kind: "machine", logged: /abduction/i },
   { plan: /dead ?bug/i, hevy: "Dead Bug", kind: "body" },
   { plan: /side plank/i, hevy: "Side Plank", kind: "time" },
   { plan: /push-?ups?/i, hevy: "Push Up", kind: "body" },
@@ -64,8 +66,8 @@ export type HevyName = { name: string; source: "yours" | "logged" | "library" | 
 export function resolveHevyName(part: string, overrides: Record<string, string> = {}, logged: string[] = []): HevyName {
   const own = overrides[mapKey(part)];
   if (own) return { name: own, source: "yours" };
-  const re = hevyPattern(part);
   const k = known(part);
+  const re = k?.logged ?? hevyPattern(part);
   const hit = re ? logged.find((l) => re.test(l) && (!k || k.hevy === l || !KNOWN.some((o) => o !== k && o.hevy === l))) : null;
   if (hit) return { name: hit, source: "logged" };
   if (k) return { name: k.hevy, source: "library" };

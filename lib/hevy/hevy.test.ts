@@ -15,6 +15,10 @@ describe("Hevy names", () => {
     expect(resolveHevyName("Back squat").name).toBe("Squat (Barbell)");
     expect(resolveHevyName("One-arm DB row").name).toBe("Dumbbell Row");
   });
+  it("a different exercise logged under a loose pattern is not taken", () => {
+    expect(resolveHevyName("One-arm DB row", {}, ["Seated Row (Machine)"]).name).toBe("Dumbbell Row");
+    expect(resolveHevyName("Preacher curl (barbell)", {}, ["Bicep Curl (Cable)"]).name).toBe("Preacher Curl (Barbell)");
+  });
   it("a logged name that is another plan lift's Hevy title is not taken", () => {
     // "Bench Press (Barbell)" is the bench, so it can't stand in for the incline DB press.
     expect(resolveHevyName("Incline DB press", {}, ["Bench Press (Barbell)"]).name).toBe("Incline Bench Press (Dumbbell)");
