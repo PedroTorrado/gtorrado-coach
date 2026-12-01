@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "./dates";
 import { parseSession, planWeek, progress, suggestFeel, todayWorkout } from "./strength-plan";
+import { fitToTime, total } from "./workout-time";
 
 const LOWER = "🏋️ Lower\n\n• Warm Up: 4min26s\n• Pogo Hops: 15, 15, 15\n• Dumbbell Step Up: 24×16, 24×18, 24×20\n• Squat (Barbell): 20×20, 60×10, 80×5\n• Copenhagen Plank: 1min5s, 1min5s\n\n— synced by hevy2garmin";
 const MON = "2026-11-23";
@@ -131,5 +132,27 @@ describe("exercise guide", () => {
     expect(guideFor("Superset: Bench press + One-arm DB row").map((g) => g.name)).toEqual(["Bench press", "One-arm DB row"]);
     expect(guideFor("Warm-up: Hip abduction machine 1x15")[0].why).toMatch(/glutes/);
     expect(guideFor("Bulgarian split squat (backpack)")[0].how).toMatch(/Back foot/);
+  });
+});
+
+describe("ankle stability", () => {
+  it("every gym session gets balance work right after the warm-up", () => {
+    const d = week({ 0: "gym", 3: "gym" })[0];
+    const w = todayWorkout(d, [])!;
+    const i = w.exercises.findIndex((e) => /ankle primer/i.test(e.name));
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(w.exercises[i].note).toMatch(/left side first/i);
+    expect(w.why.some((x) => /ankle/i.test(x))).toBe(true);
+  });
+  it("every session still fits 45 minutes with the ankle primer kept", () => {
+    const all: Record<number, "gym">[] = [{ 0: "gym" }, { 0: "gym", 3: "gym" }, { 0: "gym", 2: "gym", 4: "gym" }];
+    for (const modes of all) {
+      for (const d of week(modes).filter((x) => x.session)) {
+        const w = todayWorkout(d, [])!;
+        const f = fitToTime(w.exercises, 45, { light: false, hardRunToday: null, legsLight: false, tired: false });
+        expect(total(f.exercises, false)).toBeLessThanOrEqual(48);
+        expect(f.exercises.some((e) => /ankle primer/i.test(e.name))).toBe(true);
+      }
+    }
   });
 });

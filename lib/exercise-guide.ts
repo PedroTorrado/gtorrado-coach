@@ -17,6 +17,26 @@ const G: [RegExp, Omit<Guide, "name">][] = [
     tip: "You should be warm and loose, not tired.",
     why: "Warm muscles move better and the first heavy set feels safer.",
   }],
+  [/single-leg balance/i, {
+    how: "Stand on one leg, knee soft, for 30 seconds. Once that's easy, close your eyes, then stand on a cushion or folded towel. Do the left side first.",
+    tip: "Small wobbles at the ankle are the point: let the ankle do the work, don't grab with the hip.",
+    why: "After an ankle sprain the joint's balance sense drops, and that's what makes the next sprain likely. A few minutes each session retrains it.",
+  }],
+  [/eversion/i, {
+    how: "Sit with a band looped round the outside of your foot and anchored to the side. Turn the sole of the foot outwards against the band, hold 1 s, return slowly.",
+    tip: "Only the ankle moves: keep the knee and hip still.",
+    why: "These muscles (the peroneals) stop the ankle rolling inwards. They're weakened by every sprain, so the left side needs them most.",
+  }],
+  [/hop and stick/i, {
+    how: "Small hop forwards on one leg, land softly and hold still for 2 seconds. Then sideways, then backwards.",
+    tip: "A quiet landing with the knee over the toes. If you wobble a lot, make the hop smaller.",
+    why: "Sprains happen on landing. This trains the ankle to catch you, which balance on the spot can't.",
+  }],
+  [/tibialis/i, {
+    how: "Back against a wall, heels about a foot out. Lift your toes towards your shins, then lower slowly.",
+    tip: "Slow on the way down. 15-20 reps should burn at the front of the shin.",
+    why: "Strengthens the front of the shin, which steadies the ankle and protects against shin splints.",
+  }],
   [/pogo/i, {
     how: "Stand on one leg, stiff ankle, bounce quickly on the ball of the foot. Short ground contact, like the floor is hot.",
     tip: "Height doesn't matter, speed off the ground does. Stop the set when it gets slow.",
@@ -159,7 +179,7 @@ const G: [RegExp, Omit<Guide, "name">][] = [
   }],
 ];
 
-const PREFIX = /^(superset|plyos|abs)\s*:\s*/i;
+const PREFIX = /^(superset|plyos|abs|ankle primer)\s*:\s*/i;
 
 /** Guides for an exercise row. Supersets and "A + B" rows get one guide per part. */
 export function guideFor(row: string): Guide[] {

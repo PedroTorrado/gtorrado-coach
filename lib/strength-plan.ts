@@ -4,7 +4,7 @@
  * last Hevy sessions (loads, reps) adjusted for recovery and the run schedule.
  * Rule-based for now, so an AI coach can take it over later.
  */
-import { total } from "./workout-time";
+import { fitToTime, total } from "./workout-time";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
@@ -12,6 +12,7 @@ import { activities, daySummaries, type ActivitySummary, type DaySummary } from 
 import { isQuality } from "./runna";
 import { getSetting, setSetting } from "./settings";
 import { mondayOf } from "./weeks";
+import { defaultWeek, easyWeek, LONDON, weekKm, type Run } from "./strength-defaults";
 import { defaultSession, parsePlanSession, sessionItems, SPLIT_WHY, toExercise, type PlanSession, type PlanType, type Templates } from "./strength-templates";
 
 export type DayMode = "gym" | "home" | "off";
@@ -29,6 +30,9 @@ export type PlanDay = {
   run: { title: string; kind: string } | null;
   light: boolean; flags: string[];
   why: string | null; // why this session sits on this day
+  mobility?: string | null; // Runna's stretch and stability session on this day
+  recovery?: string | null; // easy weeks: sauna, ice bath or mobility suggestion
+  pinned?: boolean; // GT (or the season default) set this session for this day
 };
 export type TodayWorkout = {
   day: PlanDay; exercises: Exercise[]; why: string[]; minutes: number | null;
@@ -124,7 +128,15 @@ export type WeekInput = {
   modes: Record<string, DayMode>; // date -> mode, for the 7 days
   runs: Record<string, { title: string; kind: string }>;
   done: Record<string, string>; // date -> session name already logged
+  kinds?: Record<string, SessionKind>; // sessions fixed to a day (moved by GT, or the season's default)
+  reasons?: Record<string, string>; // why a fixed session sits there
+  easy?: boolean; // an easy running week: easy on strength too
+  mobility?: Record<string, string>; // date -> Runna stretch and stability session
 };
+
+/** Sessions that work the upper body: two of these on consecutive days is avoided. */
+export const UPPERISH: SessionKind[] = ["upper", "full", "a", "b", "one", "home-upper"];
+const isUpperish = (k: SessionKind | null | undefined) => !!k && UPPERISH.includes(k);
 
 const kindOfName = (n: string): SessionKind | null =>
   /all-in-one/i.test(n) ? "one" : /strength a\b/i.test(n) ? "a" : /strength b\b/i.test(n) ? "b"
@@ -149,14 +161,26 @@ export function planWeek(w: WeekInput): PlanDay[] {
   // Cost of putting legs on a day: worst the day before a long run, then before a quality run, then on the long run day.
   const legCost = (d: string) => {
     const tomorrow = w.runs[addDays(d, 1)], today = w.runs[d];
-    return (tomorrow?.kind === "long" ? 10 : tomorrow && isQuality(tomorrow.kind) ? 6 : 0) + (today?.kind === "long" ? 4 : 0) - (today && isQuality(today.kind) ? 1 : 0);
+    // Hard days hard: legs on the tempo or interval day itself, so the easy days stay easy.
+    return (tomorrow?.kind === "long" ? 10 : tomorrow && isQuality(tomorrow.kind) ? 6 : 0) + (today?.kind === "long" ? 4 : 0) - (today && isQuality(today.kind) ? 4 : 0);
   };
   const assigned: Record<string, SessionKind> = {};
   const why: Record<string, string> = {};
-  const open = gymDays.filter((d) => !done[d] && d >= w.today);
+  // Sessions fixed to a day come first, and count towards the week's list.
+  const pinned = new Set<string>();
+  for (const d of [...gymDays, ...homeDays]) {
+    const k = w.kinds?.[d];
+    if (!k || done[d] || (w.modes[d] === "home") !== k.startsWith("home")) continue;
+    assigned[d] = k; pinned.add(d);
+    why[d] = w.reasons?.[d] ?? "You put this session on this day.";
+  }
+  const open = gymDays.filter((d) => !done[d] && d >= w.today && !pinned.has(d));
   // Sessions already done this week come off the list.
   const doneLeft = [...doneKinds];
+  for (const d of pinned) if (w.modes[d] === "gym") doneLeft.push(equiv(assigned[d]));
   const remaining = want.filter((k) => { const i = doneLeft.indexOf(k); if (i >= 0) { doneLeft.splice(i, 1); return false; } return true; });
+  // Two upper-body sessions on consecutive days (say Upper then Full body) is avoided where the week allows.
+  const nextToUpper = (d: string) => [addDays(d, -1), addDays(d, 1)].some((x) => isUpperish(assigned[x] ?? (done[x] ? kindOfName(done[x]) : null))) ? 5 : 0;
   for (const d of gymDays.filter((x) => done[x])) assigned[d] = kindOfName(done[d]) ?? "full";
   // Legs go where they cost least; upper takes what's left.
   const legsFirst = [...remaining].sort((a, b) => Number(isLegs(b)) - Number(isLegs(a)));
@@ -164,7 +188,8 @@ export function planWeek(w: WeekInput): PlanDay[] {
   const doneList = [...new Set(Object.keys(done).sort().map((d) => done[d]))].join(" and ");
   for (const k of legsFirst) {
     if (!free.length) break;
-    free.sort((a, b) => (isLegs(k) ? legCost(a) - legCost(b) : legCost(b) - legCost(a)) || a.localeCompare(b));
+    const adj = (d: string) => (isUpperish(k) ? nextToUpper(d) : 0);
+    free.sort((a, b) => (isLegs(k) ? legCost(a) + adj(a) - legCost(b) - adj(b) : legCost(b) - adj(b) - legCost(a) + adj(a)) || a.localeCompare(b));
     const d = free.shift()!;
     const tomorrow = w.runs[addDays(d, 1)];
     // With 3+ gym days, a full-body session the day before a long or hard run becomes upper so the legs stay fresh.
@@ -196,6 +221,7 @@ export function planWeek(w: WeekInput): PlanDay[] {
       (legCost(d) >= 6 ? `Upper only, as tomorrow is ${runText(tomorrow)}.` : "A short full-body top-up.");
   }
   homeDays.forEach((d, i) => {
+    if (pinned.has(d)) return;
     assigned[d] = done[d] ? kindOfName(done[d]) ?? homeWant[i] : homeWant[i];
     why[d] = `Home day: about 30 minutes with a band, a step and a backpack. ${assigned[d] === "home-legs" ? "Legs and core" : "Upper body and core"} this time${n >= 2 ? ", as the gym days cover the rest" : ""}.`;
   });
@@ -210,12 +236,24 @@ export function planWeek(w: WeekInput): PlanDay[] {
       else if (tomorrow && isQuality(tomorrow.kind)) { light = true; flags.push(`Day before ${tomorrow.title}: keep the legs light`); }
       if (run?.kind === "long") { light = true; flags.push("After the long run: keep it short"); }
     }
+    if (session && !done[d] && w.easy && !light) { light = true; flags.push("Easy running week: easy on strength too"); }
     if (session && run && isQuality(run.kind) && !done[d] && !flags.length) flags.push("Hard day: run in the morning, gym in the evening");
     return {
       date: d, mode: w.modes[d] ?? "off", session, title: done[d] ?? (session ? SESSION_TITLE[session] : null), done: done[d] ?? null, run, light, flags,
       why: done[d] ? "Done: logged in Hevy." : why[d] ?? null,
+      mobility: w.mobility?.[d] ?? null, recovery: null, pinned: pinned.has(d),
     };
-  });
+  }).map((x, _i, all) => x.date === recoveryDay(all, w) ? { ...x, recovery: RECOVERY } : x);
+}
+
+export const RECOVERY = "Recovery: sauna or an ice bath, plus 15 min of mobility";
+
+/** Easy weeks get one recovery suggestion: the free day after the long run, else the first free day. */
+function recoveryDay(days: PlanDay[], w: WeekInput): string | null {
+  if (!w.easy) return null;
+  const free = days.filter((d) => !d.session && !d.done && d.date >= w.today && !(d.run && (isQuality(d.run.kind) || d.run.kind === "long")));
+  const afterLong = free.find((d) => w.runs[addDays(d.date, -1)]?.kind === "long");
+  return (afterLong ?? free[0])?.date ?? null;
 }
 
 // ---------- Today's workout ----------
@@ -238,6 +276,24 @@ export function suggestFeel(r: Recovery): { feel: Feel; reason: string } | null 
   return { feel: "ok", reason: `Suggested from your watch: ${all}.` };
 }
 
+/**
+ * Ankle stability in every session: GT sprained the left ankle twice this autumn (weeks of 5 Sep and 2 Nov 2026),
+ * and those were the two dips in mileage. Balance work retrains the ankle's sense of position, which a sprain knocks out.
+ * Leg days get the harder version; upper days a short circuit. Placed straight after the warm-up.
+ */
+export const ANKLE_WHY = "Ankle stability in every session: two left-ankle sprains this autumn cost you two weeks of running each, and a few minutes of balance work is the best protection against a third.";
+export function withAnkle(ex: Exercise[], legs: boolean): Exercise[] {
+  if (ex.some((e) => /ankle primer/i.test(e.name))) return ex;
+  // One short primer row (about 6 minutes on leg days, 4 on others) so the 45-minute session keeps its main lifts.
+  const add: Exercise[] = legs
+    ? [{ name: "Ankle primer: Single-leg balance + Band eversion + Hop and stick", last: null, priority: 2, plyo: false, note: "Left side first",
+      target: "Balance 2 × 30 s/leg (eyes closed or on a cushion), eversion 2 × 15/side, hop and stick 2 × 5/leg", lightTarget: "Balance 2 × 30 s/leg, eversion 2 × 15/side" }]
+    : [{ name: "Ankle primer: Single-leg balance + Tibialis raises", last: null, priority: 2, plyo: false, note: "Left side first",
+      target: "Balance 2 × 30 s/leg, tibialis raises 2 × 15", lightTarget: "Balance 2 × 30 s/leg, tibialis raises 2 × 15" }];
+  const i = ex.findIndex((e) => /warm/i.test(e.name));
+  return [...ex.slice(0, i + 1), ...add, ...ex.slice(i + 1)];
+}
+
 /** The full workout for a planned day. Recovery data only exists for today. */
 export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates): TodayWorkout | null {
   if (!d.session || d.done) return null;
@@ -247,17 +303,20 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
   if (feel?.feel === "tired") { light = true; why.push(`Lighter session suggested: ${feel.reason.replace("Suggested from your watch: ", "").replace(/\.$/, "")}`); }
 
   if (d.session === "home-legs" || d.session === "home-upper") {
-    const ex = HOME[d.session].map(homeExercise);
+    const ex = withAnkle(HOME[d.session].map(homeExercise), d.session === "home-legs");
     return { day: { ...d, light }, exercises: ex, why, minutes: 30, feel, planLight: d.light };
   }
   const t = templates ?? { lower: defaultSession("lower"), upper: defaultSession("upper"), full: defaultSession("full") };
   const kind = d.session as "lower" | "upper" | "full" | "a" | "b" | "one";
   const logged = history.filter((a) => a.description).map((a) => parseSession(a.description!)).filter((x) => x.length);
   const items = sessionItems(kind, t);
+  why.push(ANKLE_WHY);
   if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
   else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
-  const exercises = items.map((i) => toExercise(i, logged));
-  const minutes = Math.max(15, Math.round(total(exercises, light) / 5) * 5);
+  const exercises = withAnkle(items.map((i) => toExercise(i, logged)), isLegs(d.session));
+  // GT's default is 45 minutes: show the time of the session as fitted to that (60 is chosen on the day).
+  const fitted = fitToTime(exercises, 45, { light, hardRunToday: null, legsLight: d.light, tired: false }).exercises;
+  const minutes = Math.max(15, Math.round(total(fitted, light) / 5) * 5);
   return { day: { ...d, light }, exercises, why, minutes, feel, planLight: d.light };
 }
 
@@ -275,39 +334,84 @@ export function templatesFor(date: string, sessions: (PlanSession & { date: stri
 
 const KEY = (monday: string) => `strength_week:${monday}`;
 
-export async function getWeekModes(monday: string, planned: string[]): Promise<Record<string, DayMode>> {
-  const saved = await getSetting(KEY(monday)).catch(() => null);
-  if (saved) { try { return JSON.parse(saved); } catch { /* fall through */ } }
-  // Not set yet: the gym days in the strength calendar.
-  return Object.fromEntries(Array.from({ length: 7 }, (_, i) => addDays(monday, i)).map((d) => [d, planned.includes(d) ? "gym" : "off"]));
+/** What GT set for a week. Older saves hold only the modes. */
+export type SavedWeek = { modes?: Record<string, DayMode>; kinds?: Record<string, SessionKind>; easy?: boolean; gymDays?: number };
+
+export function parseSaved(raw: string | null | undefined): SavedWeek | null {
+  if (!raw) return null;
+  try {
+    const v = JSON.parse(raw);
+    return v && typeof v === "object" && "modes" in v ? v as SavedWeek : { modes: v as Record<string, DayMode> };
+  } catch { return null; }
 }
 
-export async function saveWeekModes(monday: string, modes: Record<string, DayMode>) {
-  await setSetting(KEY(monday), JSON.stringify(modes));
+export async function saveWeek(monday: string, w: SavedWeek | null) {
+  if (!w) { await db().delete(schema.settings).where(eq(schema.settings.key, KEY(monday))); return; }
+  await setSetting(KEY(monday), JSON.stringify(w));
+}
+
+export type SeasonWeek = { start: string; km: number; easy: boolean; easyReason: string | null; custom: boolean; gymDays: number; days: PlanDay[] };
+export type SeasonData = { runs: Record<string, Run>; mobility: Record<string, string>; done: Record<string, string>; saved: Record<string, SavedWeek> };
+
+/** Runs, Runna stretch sessions, done sessions and GT's saved weeks between two dates. */
+export async function loadSeasonData(from: string, to: string, today: string): Promise<SeasonData & { acts: ActivitySummary[] }> {
+  const [runs, acts, saved] = await Promise.all([
+    db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title, km: schema.runnaSessions.distanceKm }).from(schema.runnaSessions)
+      .where(and(gte(schema.runnaSessions.date, addDays(from, -28)), lte(schema.runnaSessions.date, to))).orderBy(asc(schema.runnaSessions.date)),
+    activities(addDays(today, -60), today, "strength", 60).catch(() => [] as ActivitySummary[]),
+    db().select().from(schema.settings).where(and(gte(schema.settings.key, KEY(addDays(from, -7))), lte(schema.settings.key, KEY(to)))).catch(() => []),
+  ]);
+  const runMap: Record<string, Run> = {}, mobility: Record<string, string> = {};
+  for (const r of runs) {
+    if (r.kind === "stretch") { mobility[r.date] ??= r.title; continue; }
+    if (r.kind === "strength") continue;
+    if (!runMap[r.date]) runMap[r.date] = { title: r.title, kind: r.kind, km: r.km };
+    else runMap[r.date] = { ...runMap[r.date], km: (runMap[r.date].km ?? 0) + (r.km ?? 0) };
+  }
+  const done: Record<string, string> = {};
+  for (const a of acts) if (day(a) >= from && !done[day(a)]) done[day(a)] = a.name ?? "Strength";
+  const savedMap: Record<string, SavedWeek> = {};
+  for (const r of saved) { if (!r.key.startsWith("strength_week:")) continue; const w = parseSaved(r.value); if (w) savedMap[r.key.slice(KEY("").length)] = w; }
+  return { runs: runMap, mobility, done, saved: savedMap, acts };
+}
+
+/** One week of the season: GT's saved choices where there are some, else the season default. */
+export function buildWeek(start: string, today: string, data: SeasonData): SeasonWeek {
+  const e = easyWeek(start, data.runs);
+  const saved = data.saved[start];
+  const easy = saved?.easy ?? e.easy;
+  const def = defaultWeek(start, data.runs, { easy, gymDays: saved?.gymDays });
+  // Saved modes are GT's own days; without them (nothing saved, or only "easy" / a number of gym days) the default places them.
+  const modes = saved?.modes ?? def.modes;
+  const kinds = saved?.modes ? saved.kinds ?? {} : def.kinds;
+  const reasons = saved?.modes ? {} : def.reasons;
+  const days = planWeek({ start, today, modes, kinds, reasons, easy, runs: data.runs, done: data.done, mobility: data.mobility });
+  return {
+    start, km: weekKm(start, data.runs), easy, easyReason: saved?.easy === false ? null : saved?.easy ? (e.reason ?? "You marked this an easy week") : e.reason,
+    custom: Boolean(saved), gymDays: Object.values(modes).filter((m) => m === "gym").length, days,
+  };
+}
+
+/** Every week from this one to two weeks after London. */
+export async function getSeason(today = londonDate()): Promise<{ today: string; weeks: SeasonWeek[] }> {
+  const mon = mondayOf(today), last = addDays(mondayOf(LONDON), 14);
+  const data = await loadSeasonData(mon, addDays(last, 6), today);
+  const weeks: SeasonWeek[] = [];
+  for (let s = mon; s <= last; s = addDays(s, 7)) weeks.push(buildWeek(s, today, data));
+  return { today, weeks };
 }
 
 export async function getStrengthPlan(today = londonDate()): Promise<StrengthPlan> {
   const mon = mondayOf(today), next = addDays(mon, 7), end = addDays(mon, 14);
-  const [gym, runs, acts, days] = await Promise.all([
+  const [gym, data, days] = await Promise.all([
     db().select({ date: schema.calendarEvents.startDate, title: schema.calendarEvents.title, description: schema.calendarEvents.description }).from(schema.calendarEvents)
       .where(and(eq(schema.calendarEvents.calendar, "strength"), gte(schema.calendarEvents.startDate, addDays(mon, -42)), lte(schema.calendarEvents.startDate, end))),
-    db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title }).from(schema.runnaSessions)
-      .where(and(gte(schema.runnaSessions.date, mon), lte(schema.runnaSessions.date, end))).orderBy(asc(schema.runnaSessions.date)),
-    activities(addDays(today, -60), today, "strength", 60).catch(() => [] as ActivitySummary[]),
+    loadSeasonData(mon, end, today),
     daySummaries(addDays(today, -1), today).catch(() => [] as DaySummary[]),
   ]);
-  const planned = gym.filter((g) => g.date >= mon).map((g) => g.date);
+  const acts = data.acts;
   const planSessions = gym.flatMap((g) => { const p = g.description ? parsePlanSession(g.description, g.title) : null; return p ? [{ ...p, date: g.date }] : []; });
-  const runMap: Record<string, { title: string; kind: string }> = {};
-  for (const r of runs) if (r.kind !== "strength" && r.kind !== "stretch" && !runMap[r.date]) runMap[r.date] = { title: r.title, kind: r.kind };
-  const done: Record<string, string> = {};
-  for (const a of acts) if (day(a) >= mon && !done[day(a)]) done[day(a)] = a.name ?? "Strength";
-
-  const weeks = [];
-  for (const start of [mon, next]) {
-    const modes = await getWeekModes(start, planned);
-    weeks.push({ start, days: planWeek({ start, today, modes, runs: runMap, done }) });
-  }
+  const weeks = [mon, next].map((start) => ({ start, days: buildWeek(start, today, data).days }));
   const all = weeks.flatMap((w) => w.days);
   const preview = all.filter((d) => d.date >= today).slice(0, 7);
   const t = days.find((x) => x.date === today);

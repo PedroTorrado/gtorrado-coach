@@ -5,7 +5,7 @@ import { CALENDARS } from "./env";
 import { addDays, londonDate, RACES } from "./dates";
 import { listCalendars, listEvents, type GEvent } from "./google";
 import { parseRunna } from "./runna";
-import { setSetting } from "./settings";
+import { getSetting, setSetting } from "./settings";
 
 export type Key = "runna" | "strength" | "travel" | "primary";
 
@@ -90,4 +90,12 @@ export async function storeEvents(key: Key, events: GEvent[], from: string): Pro
     }
   }
   return live.length;
+}
+
+/** Page loads re-read the calendars at most every `minutes`, so a session moved in Runna shows up in the app. */
+export async function syncCalendarsIfDue(minutes = 30): Promise<boolean> {
+  const last = await getSetting("calendar_synced_at");
+  if (last && Date.now() - Date.parse(last) < minutes * 60_000) return false;
+  await syncCalendars();
+  return true;
 }

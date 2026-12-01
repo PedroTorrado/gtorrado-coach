@@ -67,9 +67,8 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
 }
 
 function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; onClose: () => void }) {
-  // The plan's session is the 45-minute base; the bigger 2-day and 1-day sessions start at 60.
-  const base = total(w.exercises, false);
-  const start: Time = w.day.session?.startsWith("home") ? 30 : base > 52 ? 60 : 45;
+  // GT's default is 45 minutes (60 decided on the day); home sessions are 30.
+  const start: Time = w.day.session?.startsWith("home") ? 30 : 45;
   const [time, setTime] = useState<Time>(start);
   const [feel, setFeel] = useState<Feel>(w.feel?.feel ?? "ok");
   const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");
@@ -186,6 +185,8 @@ export function StrengthPlanner({ plan, weekPicker, logged = [] }: { plan: Stren
                   <div className="min-w-0 flex-1">
                     <div className={d.session ? "font-medium" : "muted"}>{d.done ? `${d.done} ✓` : d.title ?? "No strength"}{d.light && !d.done ? " · light" : ""}</div>
                     <div className="muted truncate text-xs">Run: {d.run ? d.run.title : "none"}</div>
+                    {d.mobility && <div className="muted truncate text-xs">Runna: {d.mobility}</div>}
+                    {d.recovery && <div className="mt-0.5 text-xs" style={{ color: "#30b0c7" }}>{d.recovery}</div>}
                     {d.why && !d.done && <div className="muted mt-0.5 text-xs">{d.why}</div>}
                     {lg && <div className="text-accent mt-0.5 text-xs font-medium">{openCount(lg.checkIn) ? "Tap for the coach's review and a quick check-in" : "Tap for your sets and the coach's review"}</div>}
                     {!d.done && d.flags[0] && <div className="text-warn mt-0.5 text-xs">{d.flags[0]}</div>}
