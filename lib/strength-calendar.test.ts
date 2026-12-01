@@ -38,6 +38,7 @@ describe("strength calendar", () => {
     expect(e.start).toEqual({ dateTime: "2026-12-01T07:10:00", timeZone: "Europe/London" });
     expect(e.end).toEqual({ dateTime: "2026-12-01T07:59:00", timeZone: "Europe/London" });
     expect(e.description).toContain("Done: 07:10 to 07:59 · 49 min · average HR 112");
+    expect(e.colorId).toBeUndefined(); // keeps the calendar's own colour (GT, 1 Dec 2026)
     expect(e.description).toContain("• Bench press: 60kg × 8, 65kg × 6");
     expect(e.description).not.toContain("Warm up");
   });

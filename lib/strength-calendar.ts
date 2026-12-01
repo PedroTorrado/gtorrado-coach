@@ -23,7 +23,6 @@ const STATUS_KEY = "strength_gcal_status";
 const LOCK_KEY = "strength_gcal_lock";
 const AGAIN_KEY = "strength_gcal_again";
 const TAG = "strength";
-const DONE_COLOUR = "2"; // Google's "Sage": a quiet green for sessions done
 
 type Stored = Record<string, { id: string; sig: string; cal?: string }>; // cal: calendar id, "primary" when missing
 export type CalStatus = { at: string; ok: boolean; message?: string };
@@ -55,7 +54,7 @@ export function desiredEvents(days: PlanDay[], workouts: Record<string, TodayWor
       const sets = setLines(act.description);
       const stats = [`${mins} min`, act.avg_hr ? `average HR ${Math.round(act.avg_hr)}` : null].filter(Boolean).join(" · ");
       out[d.date] = {
-        // Same icon as when planned (GT's choice): the green colour and real time show it's done.
+        // Same icon and the calendar's own colour as when planned (GT's choice): the real time and "Done:" show it's done.
         summary: `${d.mode === "home" || /^home/i.test(d.done ?? act.name ?? "") ? "🏠" : "🏋️"} ${d.done ?? act.name ?? "Strength"}`,
         description: [
           `Done: ${hhmm(act.start_local!)} to ${hhmm(localPlus(act.start_local!, mins))} · ${stats}`,
@@ -63,7 +62,6 @@ export function desiredEvents(days: PlanDay[], workouts: Record<string, TodayWor
           "",
           `How did it go? Add your check-in in Claudio PT: ${link}`,
         ].join("\n"),
-        colorId: DONE_COLOUR,
         start: { dateTime: start, timeZone: TZ },
         end: { dateTime: localPlus(act.start_local!, mins), timeZone: TZ },
         extendedProperties: { private: { claudio: TAG, state: "done" } },
