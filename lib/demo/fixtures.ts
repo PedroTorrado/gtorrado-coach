@@ -51,7 +51,7 @@ export function demoRuns(): ActivitySummary[] {
 /** A forecast shaped like predict.ts's output for this data (fitness 55.7 today, about 2:56 after the plan). */
 export function demoPrediction(): Prediction {
   return {
-    now: [11313, 11673], end: [10320, 10800], nowMid: 11493, endMid: 10560, vdot: 55.2, basis: [], goal: 10200, needVdot: 59.6, vo2max: 56,
+    now: [11313, 11673], end: [10320, 10800], nowMid: 11493, endMid: 10560, vdot: 55.2, basis: [], goal: 10200, needVdot: 59.3, vo2max: 56,
     evidence: [], fitnessToday: 55.7, gain: 2.1, gainWhy: "", endBasis: [], checkpoint: null, levers: [], paces: [], endEndurance: 0.03,
   };
 }

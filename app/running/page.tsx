@@ -39,7 +39,6 @@ export default async function Running({ searchParams }: { searchParams: Promise<
   const reviewReplies = d.lastSession ? weekReplies[d.lastSession.date] ?? [] : [];
   const lastRunLabel = d.lastRun ? `${weekdayShort((d.lastRun.start_local ?? "").slice(0, 10))} ${(d.lastRun.name ?? "run").split(" - ").pop()}` : null;
   const adherence = d.adherence.due ? Math.round((d.adherence.done / d.adherence.due) * 100) : null;
-  const vo2 = d.vo2.map((v) => v.value).filter((v): v is number => v !== null);
   return (
     <div className="space-y-3 pb-6">
       <header>
@@ -91,8 +90,8 @@ export default async function Running({ searchParams }: { searchParams: Promise<
         <Stat label="Runs done" value={adherence !== null ? `${adherence}%` : "–"} sub={`${d.adherence.done} of ${d.adherence.due}`}
           tone={adherence === null ? undefined : adherence >= 90 ? "good" : "warn"} />
         <Stat label="Longest run" value={`${d.longest4w} km`} sub="last 4 wks" />
-        <Stat label="VO2 max" value={vo2.length ? `${vo2[vo2.length - 1].toFixed(0)}` : "–"}
-          sub={vo2.length > 1 ? `${vo2[vo2.length - 1] - vo2[0] >= 0 ? "+" : ""}${(vo2[vo2.length - 1] - vo2[0]).toFixed(1)} in 12 wks` : "Garmin"} />
+        <Stat label="VO2 max" value={d.vo2Metrics.value !== null ? d.vo2Metrics.value.toFixed(1) : "–"}
+          sub={d.vo2Metrics.change28 !== null ? `${d.vo2Metrics.change28 >= 0 ? "+" : "−"}${Math.abs(d.vo2Metrics.change28).toFixed(1)} in 4 wks` : "Garmin"} />
       </section>
 
     </div>

@@ -6,11 +6,11 @@ import { cache } from "react";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "../dates";
-import { activities, daySummaries, type ActivitySummary, type DaySummary } from "../garmin";
+import { activities, daySummaries, wakeTimes, type ActivitySummary, type DaySummary } from "../garmin";
 import { getTargets, type Targets } from "../targets";
 import { mondayOf } from "../weeks";
-import { fitnessMetrics, hrvMetrics, kmMetrics, rhrMetrics, sleepMetrics, stepsMetrics, vo2Metrics, weightMetrics, zoneMetrics,
-  type BaselineMetrics, type FitnessMetrics, type KmMetrics, type SleepMetrics, type StepsMetrics, type Vo2Metrics, type WeightEntry, type WeightMetrics, type ZoneMetrics } from "./defs";
+import { fitnessMetrics, hrvMetrics, kmMetrics, rhrMetrics, sleepMetrics, stepsMetrics, vo2Metrics, wakeMetrics, weightMetrics, zoneMetrics,
+  type BaselineMetrics, type FitnessMetrics, type KmMetrics, type SleepMetrics, type StepsMetrics, type Vo2Metrics, type WakeMetrics, type WeightEntry, type WeightMetrics, type ZoneMetrics } from "./defs";
 import { raceTime, type Prediction } from "../predict";
 
 export const METRICS_VERSION = 1;
@@ -24,13 +24,13 @@ export type Forecast = {
 
 export type Metrics = {
   date: string; weekStart: string; targets: Targets;
-  sleep: SleepMetrics; hrv: BaselineMetrics; rhr: BaselineMetrics; steps: StepsMetrics; vo2: Vo2Metrics;
+  sleep: SleepMetrics; wake: WakeMetrics; hrv: BaselineMetrics; rhr: BaselineMetrics; steps: StepsMetrics; vo2: Vo2Metrics;
   fitness: FitnessMetrics | null; forecast: Forecast | null;
   km: KmMetrics; zones: ZoneMetrics; weight: WeightMetrics;
 };
 
 /** Pure: everything from loaded data, so tests and the demo build can call it without a database. */
-export function computeMetrics(input: { date: string; targets: Targets; days: DaySummary[]; acts: ActivitySummary[]; weights: WeightEntry[]; prediction: Prediction | null }): Metrics {
+export function computeMetrics(input: { date: string; targets: Targets; days: DaySummary[]; acts: ActivitySummary[]; weights: WeightEntry[]; prediction: Prediction | null; wakes?: { date: string; wakeMin: number }[] }): Metrics {
   const { date, targets, days, acts, prediction: p } = input;
   const weekStart = mondayOf(date);
   const garminWeights: WeightEntry[] = days.flatMap((d) => (typeof d.body?.weight_kg === "number" ? [{ date: d.date, kg: d.body.weight_kg, source: "garmin" }] : []));
@@ -40,6 +40,7 @@ export function computeMetrics(input: { date: string; targets: Targets; days: Da
   return {
     date, weekStart, targets,
     sleep: sleepMetrics(days, date, targets.sleepH),
+    wake: wakeMetrics(input.wakes ?? [], date, targets.sleepH, targets.fallAsleepMin),
     hrv: hrvMetrics(days, date), rhr: rhrMetrics(days, date), steps: stepsMetrics(days, date), vo2: vo2Metrics(days, date),
     fitness: p ? fitnessMetrics(p, targets.marathon) : null,
     forecast: p ? { mid: p.endMid, range: p.end, fitnessEquivalent: Math.round(raceTime(p.fitnessToday)), todayWithEndurance: Math.round(p.nowMid) } : null,
@@ -51,20 +52,21 @@ export function computeMetrics(input: { date: string; targets: Targets; days: Da
 
 const loadPrediction = cache(async (date: string) => {
   const { getRunning } = await import("../dash/running");
-  return (await getRunning(date).catch(() => null))?.prediction ?? null;
+  return (await getRunning(date === londonDate() ? undefined : date).catch(() => null))?.prediction ?? null;
 });
 
 /** Server: the day's metrics, computed once per request. */
 export const getMetrics = cache(async (date: string = londonDate()): Promise<Metrics> => {
-  const [targets, days, acts, weights, prediction] = await Promise.all([
+  const [targets, days, acts, weights, prediction, wakes] = await Promise.all([
     getTargets(),
     daySummaries(addDays(date, -90), date).catch(() => [] as DaySummary[]),
     activities(addDays(mondayOf(date), -7), date, "running").catch(() => [] as ActivitySummary[]),
     db().select().from(schema.bodyEntries).where(and(gte(schema.bodyEntries.date, addDays(date, -120)), lte(schema.bodyEntries.date, date)))
       .then((rows) => rows.flatMap((r) => (r.weightKg ? [{ date: r.date, kg: r.weightKg, source: r.source }] : []))).catch(() => [] as WeightEntry[]),
     loadPrediction(date),
+    wakeTimes(addDays(date, -14), date).catch(() => []),
   ]);
-  const m = computeMetrics({ date, targets, days, acts, weights, prediction });
+  const m = computeMetrics({ date, targets, days, acts, weights, prediction, wakes });
   await saveSnapshot(m).catch(() => {});
   return m;
 });

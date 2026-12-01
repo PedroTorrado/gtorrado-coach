@@ -1,4 +1,6 @@
 /** Running dashboard: plan progress, weekly km vs plan, long runs, easy-run pace, VO2 max, and rule-based notes. */
+import { cache } from "react";
+import { vo2Metrics, type Vo2Metrics } from "../metrics/defs";
 import { predictMarathon, vdotFrom, type Prediction, type Workout } from "../predict";
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -37,6 +39,7 @@ export type RunningDash = {
   adherence: { done: number; due: number };
   longest4w: number;
   vo2: { label: string; value: number | null }[];
+  vo2Metrics: Vo2Metrics;
   nextQuality: PlannedRun | null;
   nextKey: PlannedRun | null; // next quality session or long run
   tomorrow: PlannedRun | null;
@@ -184,7 +187,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
       done: thisWeekPlan.filter(done).length, planned: thisWeekPlan.length, missed,
     },
     adherence: { done: due.filter(done).length, due: due.length },
-    longest4w, vo2: vo2ByWeek, nextQuality, nextKey, tomorrow, lastRun, lastPlanned,
+    longest4w, vo2: vo2ByWeek, vo2Metrics: vo2Metrics(days, today), nextQuality, nextKey, tomorrow, lastRun, lastPlanned,
     todayRun: plan.find((p) => p.date === today) ?? null,
     weekSoFar: { km: cur.km, plannedKm: round1(dueSoFar.reduce((s, p) => s + (p.distanceKm ?? 0), 0)), done: dueSoFar.filter(done).length, due: dueSoFar.length },
     prediction: null,
@@ -324,12 +327,10 @@ export function runningNotes(d: RunningDash): Insight[] {
     }
   }
 
-  const vo2 = d.vo2.map((v) => v.value).filter((v): v is number => v !== null);
-  if (vo2.length >= 4) {
-    const delta = vo2[vo2.length - 1] - vo2[0];
-    if (Math.abs(delta) >= 1) {
-      out.push({ code: "run-vo2", level: delta > 0 ? "good" : "info", text: `Garmin VO2 max ${delta > 0 ? "up" : "down"} ${Math.abs(round1(delta))} over 12 weeks (now ${round1(vo2[vo2.length - 1])}). It moves slowly and dips with heat, fatigue and trail runs, so read the trend, not the day.` });
-    }
+  // One VO2 max figure everywhere: Garmin's raw latest value and its 28-day change (lib/metrics/defs vo2Metrics).
+  const v = d.vo2Metrics;
+  if (v.value !== null && v.change28 !== null && Math.abs(v.change28) >= 0.5) {
+    out.push({ code: "run-vo2", level: v.change28 > 0 ? "good" : "info", text: `Garmin VO2 max ${v.value.toFixed(1)} (${v.change28 > 0 ? "+" : "−"}${Math.abs(v.change28).toFixed(1)} in 4 weeks). It moves slowly and backpack commutes pull it down, so read the trend, not the day.` });
   }
 
   if (d.longest4w > 0) {
@@ -340,7 +341,10 @@ export function runningNotes(d: RunningDash): Insight[] {
   return [...lastSessionNotes(d), ...byPriority(out).map((n) => ({ ...n, group: "plan" as const })), ...nextNotes(d)];
 }
 
-export async function getRunning(today = londonDate()): Promise<RunningDash> {
+/** Cached per request: Today, Running and the metrics service all read the same dashboard. */
+export const getRunning = cache((today?: string) => getRunningUncached(today ?? londonDate()));
+
+async function getRunningUncached(today: string): Promise<RunningDash> {
   const from = addDays(lastWeeks(today, 12)[0], 0);
   const [allActs, plan, days, races] = await Promise.all([
     activities(from, today, "running", 400).catch(() => [] as ActivitySummary[]),

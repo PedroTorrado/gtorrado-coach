@@ -237,3 +237,27 @@ export function weightMetrics(entries: WeightEntry[], today: string, fallback: n
     forTargets: r1(a7 ?? latest?.kg ?? fallback), stale: daysSince === null || daysSince > 14,
   };
 }
+
+// ---------- Wake time and bedtime ----------
+
+export type WakeMetrics = {
+  /** Median wake time over the last 14 days, minutes after midnight, weekdays (Mon-Fri mornings) and weekends. */
+  weekdayMin: number | null; weekendMin: number | null;
+  /** Tonight's bedtime target: tomorrow's usual wake - sleep target - time to fall asleep. */
+  bedtimeMin: number | null;
+};
+
+const median = (xs: number[]) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.round((s[m - 1] + s[m]) / 2); };
+const isWeekend = (date: string) => [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
+
+export function wakeMetrics(wakes: { date: string; wakeMin: number }[], today: string, sleepH: number, fallAsleepMin: number): WakeMetrics {
+  const recent = wakes.filter((w) => w.date > addDays(today, -14) && w.date <= today && w.wakeMin >= 240 && w.wakeMin <= 720);
+  const weekdayMin = median(recent.filter((w) => !isWeekend(w.date)).map((w) => w.wakeMin));
+  const weekendMin = median(recent.filter((w) => isWeekend(w.date)).map((w) => w.wakeMin)) ?? weekdayMin;
+  const tomorrowWake = isWeekend(addDays(today, 1)) ? weekendMin : weekdayMin;
+  const bedtimeMin = tomorrowWake === null ? null : (((tomorrowWake - Math.round(sleepH * 60) - fallAsleepMin) % 1440) + 1440) % 1440;
+  return { weekdayMin, weekendMin, bedtimeMin };
+}
+
+/** "22:40" for 1360. */
+export const clock = (min: number) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;

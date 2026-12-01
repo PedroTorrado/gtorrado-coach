@@ -129,3 +129,18 @@ export function dedupeStrength(list: ActivitySummary[]): ActivitySummary[] {
   }
   return out;
 }
+
+/** Wake-up time (minutes after local midnight) per night, from Garmin's raw sleep record. Keyed by the date the night ended. */
+export async function wakeTimes(start: string, end: string): Promise<{ date: string; wakeMin: number }[]> {
+  const s = sql();
+  const rows = await s<{ date: string; end_local: string | number | null }[]>`
+    SELECT date, data->'dailySleepDTO'->>'sleepEndTimestampLocal' AS end_local
+    FROM ${s(SCHEMA)}.daily_raw WHERE kind = 'sleep' AND date BETWEEN ${start} AND ${end} ORDER BY date`;
+  return rows.flatMap((r) => {
+    const ms = Number(r.end_local);
+    if (!Number.isFinite(ms) || ms <= 0) return [];
+    // A "local" timestamp: the wall-clock time encoded as if it were UTC.
+    const d = new Date(ms);
+    return [{ date: String(r.date).slice(0, 10), wakeMin: d.getUTCHours() * 60 + d.getUTCMinutes() }];
+  });
+}

@@ -49,7 +49,7 @@ describe("pre-run tips", () => {
   it("reads this morning's readiness on the day, and tonight's sleep the day before", () => {
     const ready = { date: "2026-12-02", sleepH: 6.4, hrv: "balanced", score: 24, recoveryH: 40 };
     expect(preRunTips(s800, "2026-12-02", ready).join(" ")).toMatch(/Readiness is 24.*HRV is balanced/);
-    expect(preRunTips(s800, "2026-12-01", { ...ready, date: "2026-12-01" }).join(" ")).toMatch(/Tonight: aim for 8 hours/);
+    expect(preRunTips(s800, "2026-12-01", { ...ready, date: "2026-12-01" }).join(" ")).toMatch(/Tonight: aim for 7.5 h asleep/);
   });
 });
 

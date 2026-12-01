@@ -4,7 +4,10 @@ import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate, planWeek, weekday } from "./dates";
 import { getRaces, type Race } from "./races";
-import { computeFlags, type Flag } from "./flags";
+import type { Flag } from "./flags";
+import { getMetrics, type Metrics } from "./metrics";
+import { headline, said, type Said } from "./coach/rules";
+import type { PlanContext } from "./coach/engine";
 import { activities, daySummaries, lastSync, type ActivitySummary, type DaySummary } from "./garmin";
 import { dayType, targets } from "./nutrition";
 import { describe, isQuality } from "./runna";
@@ -30,6 +33,12 @@ export type TodayData = {
   todaysActivities: ActivitySummary[];
   garminSyncedAt: string | null;
   briefing: { text: string; flags: string[] } | null;
+  /** The metrics service's numbers for today: the only source for any figure shown. */
+  metrics: Metrics;
+  /** The coach engine's findings, with their messages. */
+  findings: Said[];
+  call: { tone: "go" | "easy" | "rest"; text: string };
+  context: PlanContext;
 };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -45,7 +54,7 @@ function baseline(days: DaySummary[], pick: (d: DaySummary) => number | null): B
 export async function getToday(date = londonDate()): Promise<TodayData> {
   const d = db();
   const tomorrow = addDays(date, 1);
-  const [days, sessions, events, acts, sync, brief, races] = await Promise.all([
+  const [days, sessions, events, acts, sync, brief, races, metrics] = await Promise.all([
     daySummaries(addDays(date, -30), date).catch(() => [] as DaySummary[]),
     d.select().from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, date), lte(schema.runnaSessions.date, tomorrow))).orderBy(asc(schema.runnaSessions.date)),
     d.select().from(schema.calendarEvents).where(and(lte(schema.calendarEvents.startDate, date), gte(schema.calendarEvents.endDate, date))),
@@ -53,18 +62,32 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     lastSync().catch(() => ({ lastSyncUtc: null, lastError: null })),
     d.select().from(schema.briefings).where(eq(schema.briefings.date, date)),
     getRaces(date),
+    getMetrics(date),
   ]);
 
   const todayRuns = sessions.filter((s) => s.date === date && s.kind !== "stretch");
   const tomorrowKinds = sessions.filter((s) => s.date === tomorrow).map((s) => s.kind);
   const strength = events.filter((e) => e.calendar === "strength");
   const t = days.find((x) => x.date === date) ?? null;
-  const weight = [...days].reverse().map((x) => num(x.body?.weight_kg)).find((w) => w !== null) ?? 75;
-
-  const flags = computeFlags(days.filter((x) => x.date <= date), {
-    quality: todayRuns.some((s) => isQuality(s.kind)),
-    strength: strength[0]?.title ?? null,
-  });
+  const weight = metrics.weight.forTargets;
+  const tomorrowRun = sessions.find((x) => x.date === tomorrow && x.kind !== "stretch");
+  const strengthDone = acts.some((a) => (a.type ?? "").includes("strength"));
+  const run = todayRuns[0];
+  const context: PlanContext = {
+    date, hour: Number(new Date().toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" })) % 24,
+    run: run ? { title: run.title, kind: run.kind, km: run.distanceKm, easyPaceLimit: run.easyPaceLimit, done: run.completed } : null,
+    tomorrowRun: tomorrowRun ? { title: tomorrowRun.title, kind: tomorrowRun.kind } : null,
+    gym: strength[0] ? { title: strength[0].title, done: strengthDone } : null,
+    tomorrowGym: null,
+    recoveryWeek: planWeek(date) === 10,
+  };
+  const found = said(metrics, context);
+  const call = headline(metrics, context, found);
+  // The old flag shape, for screens not yet on the engine.
+  const flags: Flag[] = found.filter((x) => x.severity !== "info").map((x) => ({
+    level: x.severity === "stop" ? "stop" : x.severity === "warning" ? "warn" : "info", text: x.text,
+    code: x.action.kind === "swap-strength" ? "back-off-strength" : x.id,
+  }));
 
   return {
     date,
@@ -89,11 +112,12 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     otherEvents: events.filter((e) => e.calendar === "primary" || e.calendar === "travel").map((e) => ({
       calendar: e.calendar, title: e.title, start: e.startAt ? e.startAt.toISOString() : null, location: e.location,
     })),
-    nutrition: targets(dayType(todayRuns.map((s) => s.kind), tomorrowKinds), weight),
+    nutrition: targets(dayType(todayRuns.map((s) => s.kind), tomorrowKinds), weight, metrics.targets),
     flags,
     todaysActivities: acts,
     garminSyncedAt: sync.lastSyncUtc,
     briefing: brief[0] ? { text: brief[0].text, flags: brief[0].flags } : null,
+    metrics, findings: found, call: { tone: call.tone, text: call.text }, context,
   };
 }
 

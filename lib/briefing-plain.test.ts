@@ -1,22 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { computeMetrics } from "./metrics";
+import { DEFAULT_TARGETS } from "./targets";
+import { DEMO_TODAY, demoDays, demoPrediction, demoRuns } from "./demo/fixtures";
+import { headline, said } from "./coach/rules";
+import type { PlanContext } from "./coach/engine";
 import { plainBriefing } from "./briefing-plain";
-import type { TodayData } from "./today";
+import { targets } from "./nutrition";
 
-const base = {
-  date: "2026-11-24", weekday: "Tuesday", planWeek: 5, races: [], otherEvents: [], todaysActivities: [],
-  garminSyncedAt: null, briefing: null, strength: [],
-  nutrition: { type: "quality", label: "Quality day", carbsG: [525, 525], proteinG: [130, 150], proteinHits: 4 },
-} as unknown as TodayData;
+const m = computeMetrics({ date: DEMO_TODAY, targets: DEFAULT_TARGETS, days: demoDays(), acts: demoRuns(), weights: [], prediction: demoPrediction() });
+const context: PlanContext = { date: DEMO_TODAY, hour: 7, run: { title: "800m Repeats", kind: "intervals", km: 11.2, easyPaceLimit: null, done: false }, tomorrowRun: null, gym: { title: "Strength B", done: false }, tomorrowGym: null, recoveryWeek: false };
 
 describe("plainBriefing", () => {
-  it("summarises recovery, the session and fuelling", () => {
-    const t = { ...base, flags: [],
-      readiness: { sleepH: 7.4, hrv: { now: 62, avg7: 60, avg28: 55 }, rhr: { now: 44, avg7: 45, avg28: 45 } },
-      runs: [{ title: "Tempo 5km", summary: "5 km @ 4:00/km", completed: false }] } as unknown as TodayData;
-    expect(plainBriefing(t)).toBe("Sleep 7.4 h, HRV 62 ms (better than usual), resting HR 44 (normal).\nToday: Tempo 5km: 5 km @ 4:00/km.\nQuality day: carbs 525 g, protein 130-150 g.");
-  });
-  it("puts a warning flag in place of fuelling and handles missing data", () => {
-    const t = { ...base, readiness: null, runs: [], flags: [{ level: "warn", code: "short-sleep", text: "Under 6 h sleep." }] } as unknown as TodayData;
-    expect(plainBriefing(t)).toBe("No Garmin data for today yet: sync your watch.\nRest day: no run or gym planned.\nUnder 6 h sleep.");
+  it("leads with the headline, then recovery, then the day's sessions and carbs", () => {
+    const findings = said(m, context);
+    const text = plainBriefing({ call: headline(m, context, findings), findings, metrics: m, context,
+      runs: [{ title: "800m Repeats", completed: false }] as never, strength: [{ title: "Strength B", description: null }], nutrition: targets("quality", 75) });
+    const lines = text.split("\n");
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/800m Repeats/);
+    expect(lines[1]).toMatch(/7\.0 h|Sleep|sleep/);
+    expect(lines[2]).toBe("Today: 800m Repeats · Strength B. Quality day: 525 g carbs.");
   });
 });
