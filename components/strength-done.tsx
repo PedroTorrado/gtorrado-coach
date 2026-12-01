@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { LoggedView } from "@/lib/strength-log-load";
 import type { CheckIn, Review } from "@/lib/strength-log";
 import { NoteComposer } from "./note-composer";
+import { WeighIn } from "./loops";
 
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 const ARROW = { up: { t: "↑", c: "text-good" }, same: { t: "=", c: "muted" }, down: { t: "↓", c: "text-warn" }, new: { t: "•", c: "muted" } } as const;
@@ -157,6 +158,7 @@ export function DoneSheet({ v, onClose }: { v: LoggedView; onClose: () => void }
           </div>
           <Choice label="Did you finish the session?" value={c.finished} onChange={(x) => set("finished", x)} options={[["all", "All of it"], ["most", "Most"], ["short", "Cut short"]]} />
           {c.notes.trim() && <p className="text-sm"><span className="muted text-xs">Earlier note: </span>{c.notes}</p>}
+          {Date.now() - Date.parse(`${s.date}T12:00:00Z`) < 2 * 864e5 && <WeighIn date={s.date} prompt="Weighed at the gym? Add it here (lunchtime reads run 0.5-1 kg high, that's fine)." />}
           <NoteComposer date={s.date} sessionRef={`strength:${s.date}`} planned={v.planned} done={v.loggedNames} suggestedSwap={v.suggestedSwap} initial={v.notes} />
           <p className="muted text-xs">Your answers shape this review and your next session. Stop if anything hurts sharply. Not medical advice.</p>
         </section>

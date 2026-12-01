@@ -12,6 +12,11 @@ import { hevyKey, hevyOverrides, hevyTemplates } from "@/lib/hevy/api";
 import { hevyNames, partsOf, warmupExercise } from "@/lib/hevy/names";
 import { getStrengthPlan } from "@/lib/strength-plan";
 import { defaultSession, toExercise } from "@/lib/strength-templates";
+import { LoopSettingsForm } from "@/components/loop-settings";
+import { loopSettings, shoes } from "@/lib/loops/load";
+import { getMetrics } from "@/lib/metrics";
+import { addDays, londonDate, planWeek } from "@/lib/dates";
+import { RUNNA_RECOVERY_WEEKS } from "@/lib/loops/recovery-week";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +24,10 @@ const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never";
 
 export default async function Settings() {
+  const today = londonDate();
+  const monday = addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const mondays = Array.from({ length: 10 }, (_, i) => addDays(monday, 7 * i));
+  const [loops, shoeList, metrics] = await Promise.all([loopSettings(), shoes(today).catch(() => []), getMetrics(today).catch(() => null)]);
   const [cost, google, calSynced, garmin, jobs, strengthCal, hevySynced, overrides, templates, plan] = await Promise.all([
     monthCost(),
     hasRefreshToken(),
@@ -65,6 +74,13 @@ export default async function Settings() {
           : strengthCal.last ? (strengthCal.last.ok ? `last updated ${when(strengthCal.last.at)}` : <span className="text-bad">failed {when(strengthCal.last.at)}: {strengthCal.last.message}</span>) : "not run yet"}</p>
         {strengthCal.allowed && <ActionButton url="/api/strength-calendar/sync" label="Put my strength plan on Google Calendar now" done="Done" />}
         <ActionButton url="/api/knowledge/reload" label="Reload knowledge docs" done="Loaded" />
+      </section>
+
+      <section className="card space-y-3">
+        <h2 className="font-semibold">Daily rhythm</h2>
+        <LoopSettingsForm s={loops} mondays={mondays} runnaRecovery={mondays.filter((m) => RUNNA_RECOVERY_WEEKS.includes(planWeek(m)))}
+          derived={{ weekdayWake: metrics?.wake.weekdayMin ?? null, weekendWake: metrics?.wake.weekendMin ?? null, bedtime: metrics?.wake.bedtimeMin ?? null }}
+          shoeKm={shoeList.map((x) => ({ name: x.shoe.name, km: x.km, note: x.note }))} />
       </section>
 
       <section className="card space-y-2">

@@ -18,6 +18,7 @@ import { defaultWeek, easyWeek, LONDON, weekKm, type Run } from "./strength-defa
 import { defaultSession, hevyPattern, parsePlanSession, sessionItems, SPLIT_WHY, toExercise, type PlanItem, type PlanSession, type PlanType, type Templates } from "./strength-templates";
 import { prescribeTarget, type PastSession } from "./strength/progression";
 import { hevyKey, hevyOverrides, syncHevyIfStale } from "./hevy/api";
+import { isRecoveryWeek } from "./loops/recovery-week";
 import { hevyNames, type HevyName } from "./hevy/names";
 
 export type DayMode = "gym" | "home" | "off";
@@ -263,6 +264,7 @@ export function planWeek(w: WeekInput): PlanDay[] {
 }
 
 export const RECOVERY = "Recovery: sauna or an ice bath, plus 15 min of mobility";
+export const RECOVERY_WEEK = "Recovery week: no prescribed strength. Optional 15-20 min of mobility or bodyweight core.";
 
 /** Easy weeks get one recovery suggestion: the free day after the long run, else the first free day. */
 function recoveryDay(days: PlanDay[], w: WeekInput): string | null {
@@ -419,15 +421,18 @@ export async function saveWeek(monday: string, w: SavedWeek | null) {
 }
 
 export type SeasonWeek = { start: string; km: number; easy: boolean; easyReason: string | null; custom: boolean; gymDays: number; days: PlanDay[] };
-export type SeasonData = { runs: Record<string, Run>; mobility: Record<string, string>; done: Record<string, string>; saved: Record<string, SavedWeek> };
+export type SeasonData = { runs: Record<string, Run>; mobility: Record<string, string>; done: Record<string, string>; saved: Record<string, SavedWeek>;
+  /** Mondays GT tagged as recovery weeks (Runna's week 10 always is one). */
+  recoveryWeeks?: string[] };
 
 /** Runs, Runna stretch sessions, done sessions and GT's saved weeks between two dates. */
 export async function loadSeasonData(from: string, to: string, today: string): Promise<SeasonData & { acts: ActivitySummary[] }> {
-  const [runs, acts, saved] = await Promise.all([
+  const [runs, acts, saved, loops] = await Promise.all([
     db().select({ date: schema.runnaSessions.date, kind: schema.runnaSessions.kind, title: schema.runnaSessions.title, km: schema.runnaSessions.distanceKm }).from(schema.runnaSessions)
       .where(and(gte(schema.runnaSessions.date, addDays(from, -28)), lte(schema.runnaSessions.date, to))).orderBy(asc(schema.runnaSessions.date)),
     activities(addDays(today, -60), today, "strength", 60).catch(() => [] as ActivitySummary[]),
     db().select().from(schema.settings).where(and(gte(schema.settings.key, KEY(addDays(from, -7))), lte(schema.settings.key, KEY(to)))).catch(() => []),
+    import("./loops/load").then((m) => m.loopSettings()).catch(() => ({ recoveryWeeks: [] as string[] })),
   ]);
   const runMap: Record<string, Run> = {}, mobility: Record<string, string> = {};
   for (const r of runs) {
@@ -440,15 +445,17 @@ export async function loadSeasonData(from: string, to: string, today: string): P
   for (const a of acts) if (day(a) >= from && !done[day(a)]) done[day(a)] = a.name ?? "Strength";
   const savedMap: Record<string, SavedWeek> = {};
   for (const r of saved) { if (!r.key.startsWith("strength_week:")) continue; const w = parseSaved(r.value); if (w) savedMap[r.key.slice(KEY("").length)] = w; }
-  return { runs: runMap, mobility, done, saved: savedMap, acts };
+  return { runs: runMap, mobility, done, saved: savedMap, acts, recoveryWeeks: loops.recoveryWeeks };
 }
 
 /** One week of the season: GT's saved choices where there are some, else the season default. */
 export function buildWeek(start: string, today: string, data: SeasonData): SeasonWeek {
-  const e = easyWeek(start, data.runs);
+  // A recovery or holiday week: no prescribed strength, unless GT set days himself.
+  const recovery = isRecoveryWeek(start, data.recoveryWeeks ?? []);
+  const e = recovery ? { easy: true, reason: RECOVERY_WEEK } : easyWeek(start, data.runs);
   const saved = data.saved[start];
   const easy = saved?.easy ?? e.easy;
-  const def = defaultWeek(start, data.runs, { easy, gymDays: saved?.gymDays });
+  const def = recovery ? { modes: {}, kinds: {}, reasons: {} } : defaultWeek(start, data.runs, { easy, gymDays: saved?.gymDays });
   // Saved modes are GT's own days; without them (nothing saved, or only "easy" / a number of gym days) the default places them.
   const modes = saved?.modes ?? def.modes;
   const kinds = saved?.modes ? saved.kinds ?? {} : def.kinds;
@@ -508,7 +515,22 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
   const recovery = { sleepH: num(t?.sleep?.total_h), hrvStatus: (t?.hrv?.status as string) ?? null, readiness: num(t?.training_readiness?.score), bodyBattery: num(t?.daily?.body_battery_at_wake) };
   const todayDay = all.find((d) => d.date === today)!;
   const workouts: Record<string, TodayWorkout> = {};
-  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions), accessories, sessionFeel); if (w) workouts[d.date] = w; }
+  // C9: an accepted "Full body → Upper + leg curl" card turns the next legs session (within 4 days) into upper + leg curl.
+  const swaps = await acceptedOfType("swap-strength").catch(() => []);
+  const swap = swaps.filter((p) => p.date && p.date >= addDays(today, -1)).at(-1);
+  if (swap) {
+    const target = preview.find((d) => d.date >= swap.date! && d.date <= addDays(swap.date!, 4) && !d.done && isLegs(d.session));
+    if (target) {
+      target.session = "upper"; target.title = `${SESSION_TITLE.upper} + leg curl`;
+      target.flags = ["Recovery is off: upper + leg curl instead (you accepted the card)", ...target.flags];
+    }
+  }
+  for (const d of preview) {
+    const extra = swap && d.title?.endsWith("+ leg curl") ? [{ exercise: "Single-leg lying leg curl", target: "3x8/leg" }] : [];
+    const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions), [...accessories, ...extra], sessionFeel);
+    if (w && extra.length && !w.exercises.some((e) => /leg curl/i.test(e.name))) w.exercises.push({ name: "Single-leg lying leg curl", target: "3x8/leg", lightTarget: "2x8/leg", last: null, priority: 2, plyo: false, note: "Added by the recovery card you accepted" });
+    if (w) workouts[d.date] = w;
+  }
   const home = { legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) };
   // Names GT logged in Hevy, most recent first: from the API when it's on, then from the Garmin descriptions.
   const loggedNames = [...new Set([

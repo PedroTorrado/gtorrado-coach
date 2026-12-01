@@ -11,6 +11,8 @@ import type { PlanContext } from "./coach/engine";
 import { activities, daySummaries, lastSync, type ActivitySummary, type DaySummary } from "./garmin";
 import { dayType, targets } from "./nutrition";
 import { describe, isQuality } from "./runna";
+import { isRecoveryWeek } from "./loops/recovery-week";
+import { lastRunForRules, loopSettings, type LoopSettings } from "./loops/load";
 
 export type Baseline = { now: number | null; avg7: number | null; avg28: number | null };
 
@@ -43,6 +45,8 @@ export type TodayData = {
   tomorrow: { date: string; runs: { title: string; kind: string; distanceKm: number | null }[]; gym: string | null; dayLabel: string; carbs: [number, number] };
   /** Trips in the next 7 days, from the travel calendar (Life folded into Today, U0). */
   trips: { title: string; startDate: string; endDate: string }[];
+  /** Phase 3 settings (recovery weeks, timing overrides, meal checks). */
+  loops: LoopSettings;
 };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -58,7 +62,7 @@ function baseline(days: DaySummary[], pick: (d: DaySummary) => number | null): B
 export async function getToday(date = londonDate()): Promise<TodayData> {
   const d = db();
   const tomorrow = addDays(date, 1);
-  const [days, sessions, events, acts, sync, brief, races, metrics, ahead] = await Promise.all([
+  const [days, sessions, events, acts, sync, brief, races, metrics, ahead, loops, lastRun] = await Promise.all([
     daySummaries(addDays(date, -30), date).catch(() => [] as DaySummary[]),
     d.select().from(schema.runnaSessions).where(and(gte(schema.runnaSessions.date, date), lte(schema.runnaSessions.date, tomorrow))).orderBy(asc(schema.runnaSessions.date)),
     d.select().from(schema.calendarEvents).where(and(lte(schema.calendarEvents.startDate, date), gte(schema.calendarEvents.endDate, date))),
@@ -70,7 +74,10 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     d.select({ calendar: schema.calendarEvents.calendar, title: schema.calendarEvents.title, startDate: schema.calendarEvents.startDate, endDate: schema.calendarEvents.endDate })
       .from(schema.calendarEvents)
       .where(and(gte(schema.calendarEvents.endDate, tomorrow), lte(schema.calendarEvents.startDate, addDays(date, 7)))).orderBy(asc(schema.calendarEvents.startDate)).catch(() => []),
+    loopSettings(),
+    lastRunForRules(date).catch(() => null),
   ]);
+  const recoveryWeek = isRecoveryWeek(date, loops.recoveryWeeks);
   const tomorrowGym = ahead.find((e) => e.calendar === "strength" && e.startDate === tomorrow)?.title ?? null;
 
   const todayRuns = sessions.filter((s) => s.date === date && s.kind !== "stretch");
@@ -87,7 +94,8 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     tomorrowRun: tomorrowRun ? { title: tomorrowRun.title, kind: tomorrowRun.kind } : null,
     gym: strength[0] ? { title: strength[0].title, done: strengthDone } : null,
     tomorrowGym: tomorrowGym ? { title: tomorrowGym } : null,
-    recoveryWeek: planWeek(date) === 10,
+    recoveryWeek,
+    lastRun,
   };
   const found = said(metrics, context);
   const call = headline(metrics, context, found);
@@ -120,7 +128,7 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     otherEvents: events.filter((e) => e.calendar === "primary" || e.calendar === "travel").map((e) => ({
       calendar: e.calendar, title: e.title, start: e.startAt ? e.startAt.toISOString() : null, location: e.location,
     })),
-    nutrition: targets(dayType(todayRuns.map((s) => s.kind), tomorrowKinds), weight, metrics.targets),
+    nutrition: targets(dayType(todayRuns.map((s) => s.kind), tomorrowKinds), weight, metrics.targets, recoveryWeek),
     flags,
     todaysActivities: acts,
     garminSyncedAt: sync.lastSyncUtc,
@@ -129,9 +137,10 @@ export async function getToday(date = londonDate()): Promise<TodayData> {
     tomorrow: (() => {
       const runs = sessions.filter((x) => x.date === tomorrow && !["stretch", "strength"].includes(x.kind));
       // The day after tomorrow is only needed to tell a pre-long day; the runs query covers today and tomorrow.
-      const tt = targets(dayType(runs.map((x) => x.kind), []), weight, metrics.targets);
+      const tt = targets(dayType(runs.map((x) => x.kind), []), weight, metrics.targets, isRecoveryWeek(tomorrow, loops.recoveryWeeks));
       return { date: tomorrow, runs: runs.map((x) => ({ title: x.title, kind: x.kind, distanceKm: x.distanceKm })), gym: tomorrowGym, dayLabel: tt.label, carbs: tt.carbsG };
     })(),
+    loops,
     trips: ahead.filter((e) => e.calendar === "travel" && e.startDate <= addDays(date, 7)).map((e) => ({ title: e.title, startDate: e.startDate, endDate: e.endDate ?? e.startDate })).slice(0, 2),
   };
 }

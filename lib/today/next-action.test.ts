@@ -29,6 +29,11 @@ describe("the next action follows the day", () => {
     expect(a.title).toBe("Bed by 22:40");
     expect(a.lines.join(" ")).toMatch(/Tomorrow: 12km Easy Run/);
   });
+  it("wind-down: 45 min before bed, named after tomorrow's key session", () => {
+    const a = nextAction({ ...base, hour: 21, run: { ...base.run!, done: true }, gym: null, tomorrowRun: { title: "800m Repeats", kind: "intervals" }, windDownNow: true });
+    expect(a.eyebrow).toBe("Wind down now");
+    expect(a.title).toBe("Bed by 22:40 for 800m Repeats");
+  });
   it("long run tomorrow: low-fibre dinner", () => {
     const a = nextAction({ ...base, hour: 19, run: null, gym: null, tomorrowRun: { title: "23km Long Run", kind: "long" } });
     expect(a.lines.join(" ")).toMatch(/low-fibre/);

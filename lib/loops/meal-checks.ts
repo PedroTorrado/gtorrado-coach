@@ -50,3 +50,19 @@ export function adherence(log: { slot: string; status: Answer | null; proteinG: 
   const proteinHits = Math.min(servings, new Set(main.filter((l) => l.status !== "skipped" && (l.proteinG ?? 0) >= 25).map((l) => l.slot)).size);
   return { asPlanned, answered, proteinHits, proteinServings: servings, pct: answered ? Math.round((asPlanned / answered) * 100) : null };
 }
+
+/** The day plan's chosen meal per slot (first option plus its portion extras), for the checks. */
+export function plannedFrom(rows: { key: string; options: { id: number; title: string; carbsG: number | null; proteinG: number | null }[]; extras: { label: string; carbsG: number; proteinG: number }[] }[]): (PlannedMeal & { alternatives: { id: number; title: string; carbsG: number | null; proteinG: number | null }[] })[] {
+  return rows.flatMap((r) => {
+    if (!(CHECK_SLOTS as string[]).includes(r.key) || !r.options.length) return [];
+    const o = r.options[0];
+    const extra = r.extras.map((e) => e.label.replace(/^\+\s*/, "")).filter(Boolean);
+    return [{
+      slot: r.key as CheckSlot, menuItemId: o.id,
+      title: extra.length ? `${o.title} (${extra.join(", ")})` : o.title,
+      carbsG: Math.max(0, (o.carbsG ?? 0) + r.extras.reduce((t, e) => t + e.carbsG, 0)),
+      proteinG: Math.max(0, (o.proteinG ?? 0) + r.extras.reduce((t, e) => t + e.proteinG, 0)),
+      alternatives: r.options.slice(1),
+    }];
+  });
+}
