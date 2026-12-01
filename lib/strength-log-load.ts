@@ -4,9 +4,20 @@ import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
 import { activities, activityDetails, type ActivitySummary } from "./garmin";
 import { setSetting } from "./settings";
+import { detectSwap, PLAN_EXERCISES } from "./coach/substitutions";
+import { notesFor, type NoteView } from "./session-notes";
+import { defaultSession, typeOfTitle } from "./strength-templates";
+import { parseSession as parseHevy } from "./strength-coach";
 import { buildLogged, EMPTY_CHECKIN, parseCheckIn, reviewLogged, type CheckIn, type LoggedSession, type Review } from "./strength-log";
 
-export type LoggedView = { session: LoggedSession; checkIn: CheckIn; review: Review; saved: boolean };
+export type LoggedView = {
+  session: LoggedSession; checkIn: CheckIn; review: Review; saved: boolean;
+  /** Structured notes on this session (C2), newest first. */
+  notes: NoteView[];
+  /** The plan's exercises for this kind of session and every exercise GT has logged lately, for the swap pickers. */
+  planned: string[]; loggedNames: string[];
+  suggestedSwap: { planned: string; done: string } | null;
+};
 
 const KEY = (date: string) => `strength_checkin:${date}`;
 const day = (a: ActivitySummary) => (a.start_local ?? "").slice(0, 10);
@@ -36,12 +47,24 @@ export async function getLoggedSessions(today = londonDate(), days = 14, only?: 
     const i = picked.findIndex((p) => day(p) === day(a));
     if (i < 0) picked.push(a); else if (a.description && !picked[i].description) picked[i] = a;
   }
-  const checkIns = await getCheckIns(picked.map(day));
+  const [checkIns, notes] = await Promise.all([getCheckIns(picked.map(day)), notesFor({ dates: picked.map(day) })]);
+  // Every exercise GT has logged in the last 12 weeks, most recent first: the "did instead" list.
+  const recentNames = [...new Set(history.flatMap((h) => parseHevy(h)?.exercises.map((e) => e.name) ?? []))];
   return Promise.all(picked.map(async (a) => {
     const det = a.description ? null : await activityDetails(a.id).catch(() => null);
     const sets = (det?.details as { exercise_sets?: [] } | null)?.exercise_sets ?? null;
     const session = buildLogged(a, history, sets, runs);
     const c = checkIns[session.date];
-    return { session, checkIn: c ?? EMPTY_CHECKIN, review: reviewLogged(session, c ?? EMPTY_CHECKIN), saved: !!c };
+    const type = typeOfTitle(session.title);
+    const planItems = type ? defaultSession(type).items.map((i) => i.raw) : [];
+    const logged = session.exercises.map((e) => e.name);
+    const planned = [...new Set(planItems.map((r) => PLAN_EXERCISES.find((p) => p.match.test(r))?.name).filter((x): x is string => Boolean(x)))];
+    return {
+      session, checkIn: c ?? EMPTY_CHECKIN, review: reviewLogged(session, c ?? EMPTY_CHECKIN), saved: !!c,
+      notes: notes.filter((n) => n.sessionRef === `strength:${session.date}`),
+      planned: planned.length ? planned : PLAN_EXERCISES.map((p) => p.name),
+      loggedNames: [...new Set([...logged, ...recentNames])],
+      suggestedSwap: session.source === "hevy" ? detectSwap(planItems, logged) : null,
+    };
   }));
 }

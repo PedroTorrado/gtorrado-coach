@@ -5,6 +5,7 @@
  * Rule-based for now, so an AI coach can take it over later.
  */
 import { fitToTime, total } from "./workout-time";
+import { acceptedOfType } from "./proposals";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
@@ -295,7 +296,9 @@ export function withAnkle(ex: Exercise[], legs: boolean): Exercise[] {
 }
 
 /** The full workout for a planned day. Recovery data only exists for today. */
-export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates): TodayWorkout | null {
+export type Accessory = { exercise: string; target: string };
+
+export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: Recovery = NO_RECOVERY, templates?: Templates, accessories: Accessory[] = []): TodayWorkout | null {
   if (!d.session || d.done) return null;
   const why = [...(d.why ? [d.why] : []), ...d.flags];
   let light = d.light;
@@ -313,7 +316,14 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
   why.push(ANKLE_WHY);
   if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
   else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
-  const exercises = withAnkle(items.map((i) => toExercise(i, logged)), isLegs(d.session));
+  let exercises = withAnkle(items.map((i) => toExercise(i, logged)), isLegs(d.session));
+  // Accessories GT accepted from a proposal card (e.g. single-leg leg press on Strength B), unless already in the session.
+  if (kind === "full" || kind === "b") {
+    for (const a of accessories) {
+      if (exercises.some((e) => e.name.toLowerCase().includes(a.exercise.toLowerCase()))) continue;
+      exercises = [...exercises, { name: a.exercise, target: a.target, lightTarget: "Skip today", last: null, priority: 3, plyo: false, note: "Accessory you accepted" }];
+    }
+  }
   // GT's default is 45 minutes: show the time of the session as fitted to that (60 is chosen on the day).
   const fitted = fitToTime(exercises, 45, { light, hardRunToday: null, legsLight: d.light, tired: false }).exercises;
   const minutes = Math.max(15, Math.round(total(fitted, light) / 5) * 5);
@@ -408,12 +418,14 @@ export async function getSeason(today = londonDate()): Promise<{ today: string; 
 
 export async function getStrengthPlan(today = londonDate()): Promise<StrengthPlan> {
   const mon = mondayOf(today), next = addDays(mon, 7), end = addDays(mon, 14);
-  const [gym, data, days] = await Promise.all([
+  const [gym, data, days, accepted] = await Promise.all([
     db().select({ date: schema.calendarEvents.startDate, title: schema.calendarEvents.title, description: schema.calendarEvents.description }).from(schema.calendarEvents)
       .where(and(eq(schema.calendarEvents.calendar, "strength"), gte(schema.calendarEvents.startDate, addDays(mon, -42)), lte(schema.calendarEvents.startDate, end))),
     loadSeasonData(mon, end, today),
     daySummaries(addDays(today, -1), today).catch(() => [] as DaySummary[]),
+    acceptedOfType("plan-accessory"),
   ]);
+  const accessories: Accessory[] = accepted.flatMap((p) => typeof p.payload.exercise === "string" ? [{ exercise: p.payload.exercise, target: String(p.payload.target ?? "3x10") }] : []);
   const acts = data.acts;
   // The plan's session contents: its original events (saved before the app took over the calendar) plus any still there.
   // The app's own events ("Planned by Claudio PT", "Done: ...") are not templates.
@@ -429,7 +441,7 @@ export async function getStrengthPlan(today = londonDate()): Promise<StrengthPla
   const recovery = { sleepH: num(t?.sleep?.total_h), hrvStatus: (t?.hrv?.status as string) ?? null, readiness: num(t?.training_readiness?.score), bodyBattery: num(t?.daily?.body_battery_at_wake) };
   const todayDay = all.find((d) => d.date === today)!;
   const workouts: Record<string, TodayWorkout> = {};
-  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions)); if (w) workouts[d.date] = w; }
+  for (const d of preview) { const w = todayWorkout(d, acts, d.date === today ? recovery : NO_RECOVERY, templatesFor(d.date, planSessions), accessories); if (w) workouts[d.date] = w; }
   return {
     today, weeks, preview, workouts,
     home: { legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) },
