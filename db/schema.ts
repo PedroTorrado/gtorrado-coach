@@ -183,3 +183,58 @@ export const menuItems = app.table("menu_items", {
   kcal: integer("kcal"),
   createdAt: created(),
 });
+
+// ---------- Claudio v2, Phase 1 ----------
+
+/** Every derived number for a day, computed once by lib/metrics (C1). Rewritten while the day is current. */
+export const metricSnapshots = app.table("metric_snapshots", {
+  date: date("date").primaryKey(),
+  version: integer("version").notNull(),
+  data: jsonb("data").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * A structured note on a session or a day (C2). kind: swap | question | pain | context.
+ * data holds the structured part (swap: planned + done exercise; pain: area, severity, gait); text is GT's free text, always kept.
+ * reply is the coach's answer (from rules today; Phase 5 may add an AI answer next to it).
+ */
+export const sessionNotes = app.table("session_notes", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  sessionRef: text("session_ref"), // "strength:2026-11-30", "run:<garmin id>", or null for the day
+  kind: text("kind").notNull(),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  text: text("text"),
+  reply: text("reply"),
+  replySource: text("reply_source"), // rules | ai
+  status: text("status").notNull().default("open"), // open | answered | queued (questions for the weekly check-in) | done
+  createdAt: created(),
+}, (t) => [index("session_notes_date").on(t.date)]);
+
+/** Every Accept / Edit / Decline card and what came of it. Nothing changes the plan without GT's tap. */
+export const proposals = app.table("proposals", {
+  id: serial("id").primaryKey(),
+  type: text("type").notNull(), // swap-exercise | swap-session | change-load | meal | carbs | runna-change ...
+  date: date("date"), // the day it applies to
+  dedupeKey: text("dedupe_key").unique(), // one live card per finding
+  title: text("title").notNull(),
+  body: text("body"),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+  status: text("status").notNull().default("pending"), // pending | accepted | edited | declined | expired
+  runnaDone: boolean("runna_done"), // for Runna changes: GT ticked "Done in Runna"
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: created(),
+}, (t) => [index("proposals_status").on(t.status, t.date)]);
+
+/** Weigh-ins and InBody scans (N2). Garmin weights are read live, not copied here. */
+export const bodyEntries = app.table("body_entries", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  source: text("source").notNull(), // gym | inbody | manual
+  weightKg: doublePrecision("weight_kg"),
+  muscleKg: doublePrecision("muscle_kg"),
+  fatPct: doublePrecision("fat_pct"),
+  waistCm: doublePrecision("waist_cm"),
+  createdAt: created(),
+}, (t) => [index("body_entries_date").on(t.date)]);

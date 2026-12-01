@@ -62,6 +62,8 @@ export type Prediction = {
   levers: { key: "consistency" | "long" | "quality" | "sleep"; label: string; kind: "gain" | "risk" | "ok"; value: string; secs: number; how: string }[];
   /** Training paces (s/km) for today's fitness, Daniels-style. */
   paces: { key: "E" | "M" | "T" | "I"; label: string; range: [number, number] }[];
+  /** Race-day endurance cost (share slower than the VDOT time) the after-the-plan forecast uses. */
+  endEndurance: number;
 };
 
 /** Speed (m/min) at which running costs the given VO2 (inverse of cost). */
@@ -179,5 +181,5 @@ export function predictMarathon(input: PredictInput): Prediction | null {
     return { name: x.checkpoint!.name, date: x.checkpoint!.date, target: raceTime(hi - after, 21097.5), result: x.checkpoint!.resultSeconds ?? null,
       now: raceTime(fitnessToday, 21097.5) * 1.01, onDayMid, onDay: [onDayMid - 90, onDayMid + 90] as [number, number] };
   })() : null;
-  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max, evidence, fitnessToday, gain, gainWhy, endBasis, checkpoint: cp, levers, paces: trainingPaces(fitnessToday) };
+  return { now, end, nowMid, endMid, vdot: top, basis, goal, needVdot: hi + 1, vo2max: x.vo2max, evidence, fitnessToday, gain, gainWhy, endBasis, checkpoint: cp, levers, paces: trainingPaces(fitnessToday), endEndurance: eEnd };
 }
