@@ -19,6 +19,8 @@ import { ObjectiveCard, MuscleMap } from "@/components/strength-objective";
 import { addDays } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
+// Room for the Google Calendar sync that runs after the page is sent.
+export const maxDuration = 120;
 
 export default async function Strength() {
   const [d, updated, game, plan, coach, logged] = await Promise.all([getStrength(), lastSyncLabel(), getGame().catch(() => null), getStrengthPlan().catch((e) => { console.error(e); return null; }), getStrengthCoach().catch(() => null), getLoggedSessions().catch((e) => { console.error(e); return []; })]);

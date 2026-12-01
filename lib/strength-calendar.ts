@@ -95,6 +95,8 @@ export function signature(e: NewEvent): string {
 /** Bring the calendar in line with the season, up to two weeks after London. Past days that were never done are left alone. */
 export async function syncStrengthCalendar(today = londonDate()): Promise<{ created: number; updated: number; removed: number } | { skipped: string }> {
   if (!(await canWriteCalendar())) return { skipped: "Google Calendar not allowed yet: sign in again" };
+  let stored: Stored = {};
+  const next: Stored = {}, gone = new Set<string>();
   try {
     const [plan, season, acts, raw] = await Promise.all([
       getStrengthPlan(today),
@@ -102,10 +104,9 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
       activities(addDays(today, -7), today, "strength", 30),
       getSetting(MAP_KEY),
     ]);
-    const stored: Stored = raw ? JSON.parse(raw) : {};
+    stored = raw ? JSON.parse(raw) : {};
     const days = season.weeks.flatMap((w) => w.days);
     const want = desiredEvents(days, plan.workouts, acts.slice().sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? "")), env("APP_URL"));
-    const next: Stored = {};
     let created = 0, updated = 0, removed = 0;
     for (const d of days) {
       const have = stored[d.date], e = want[d.date];
@@ -121,6 +122,7 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
       } else if (have) {
         if (d.date < today) { next[d.date] = have; continue; } // missed: keep it as a record
         await deleteEvent(CAL, have.id);
+        gone.add(d.date);
         removed++;
       }
     }
@@ -130,7 +132,11 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
     return { created, updated, removed };
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    await setStatus({ at: new Date().toISOString(), ok: false, message: /403|insufficient/i.test(m) ? "Sign in again to allow calendar events" : "Couldn't reach Google Calendar" }).catch(() => {});
+    // Keep what was already written, so the next run updates those events instead of adding them twice.
+    const keep: Stored = { ...stored, ...next };
+    for (const d of gone) delete keep[d];
+    await setSetting(MAP_KEY, JSON.stringify(keep)).catch(() => {});
+    await setStatus({ at: new Date().toISOString(), ok: false, message: (/403|insufficient/i.test(m) ? "Sign in again to allow calendar events. " : "") + m.slice(0, 300) }).catch(() => {});
     throw e;
   }
 }
