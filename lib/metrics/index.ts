@@ -66,7 +66,11 @@ export const getMetrics = cache(async (date: string = londonDate()): Promise<Met
     loadPrediction(date),
     wakeTimes(addDays(date, -14), date).catch(() => []),
   ]);
-  const m = computeMetrics({ date, targets, days, acts, weights, prediction, wakes });
+  // C10: the run check-in's backpack tag and RPE re-score commutes in the intensity split.
+  const checks = await db().select().from(schema.runCheckins).where(and(gte(schema.runCheckins.date, addDays(mondayOf(date), -7)), lte(schema.runCheckins.date, date))).catch(() => []);
+  const tag = new Map(checks.map((c) => [c.activityId, c.data as { backpack?: boolean | null; rpe?: number | null }]));
+  const tagged = acts.map((a) => { const c = tag.get(a.id); return c?.backpack ? { ...a, backpack: true, checkinRpe: c.rpe ?? null } : a; });
+  const m = computeMetrics({ date, targets, days, acts: tagged, weights, prediction, wakes });
   await saveSnapshot(m).catch(() => {});
   return m;
 });

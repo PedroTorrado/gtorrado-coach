@@ -1,4 +1,4 @@
-import { ChartCard, CoachNotes, LineChart, Stat, Stats } from "@/components/dash";
+import { CoachNotes, Stat, Stats } from "@/components/dash";
 import { getMetrics } from "@/lib/metrics";
 import { FoodNow } from "@/components/meals";
 import { getFood } from "@/lib/dash/food";
@@ -6,6 +6,11 @@ import { mealsOn, menu as loadMenu } from "@/lib/meals";
 import { shortDate, weekdayShort } from "@/lib/weeks";
 import { UpdatedAt } from "@/components/service-worker";
 import { loopSettings, mealCheckData } from "@/lib/loops/load";
+import { FoodInsights } from "@/components/food-insights";
+import { drinkInsight, gutTable, redsState, sweatRuns, sweatTests } from "@/lib/food/load";
+import { fuelPlan } from "@/lib/food/gut-plan";
+import { caffeine } from "@/lib/food/drinks";
+import { planWeek } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +21,18 @@ export default async function Food() {
   const checks = await mealCheckData(d.today, 24 * 60 - 1, settings.mealChecks === "off" ? "recap" : settings.mealChecks).catch(() => null);
   const w = m.weight;
   const t = d.week[0];
+  // Phase 4: gut training (N6), sweat rate (N5), caffeine and drinks (N8), the fuelling check (N4).
+  const [gut, tests, runs, drinks, reds] = await Promise.all([
+    gutTable(d.today).catch(() => []), sweatTests().catch(() => []), sweatRuns(d.today).catch(() => []),
+    drinkInsight(d.today).catch(() => null), redsState(d.today, m).catch(() => null),
+  ]);
+  const week = planWeek(d.today);
+  const longWeek = d.nextLong ? planWeek(d.nextLong.date) : week;
+  const longMin = d.nextLong?.distanceKm ? Math.round(d.nextLong.distanceKm * 5.6) : null;
+  const plan = longMin ? fuelPlan(longMin, longWeek) : null;
+  const sweat = tests[0] ?? null;
+  const goal = m.targets.marathon.find((x) => x.key === "goal")?.secs ?? 10200;
+  const caf = caffeine(w.forTargets, m.wake.weekdayMin != null ? (m.wake.weekdayMin - m.targets.sleepH * 60 - m.targets.fallAsleepMin + 1440) % 1440 : null);
   return (
     <div className="space-y-3 pb-6">
       <header>
@@ -55,9 +72,7 @@ export default async function Food() {
         </ul>
       </section>
 
-      <ChartCard title="Weight" sub="Weekly average, kg">
-        <LineChart unit="kg" decimals={1} data={d.weight} />
-      </ChartCard>
+      <FoodInsights week={week} nextLong={d.nextLong} longMin={longMin} plan={plan} gut={gut} sweat={sweat} runs={runs} weightKg={w.forTargets} goal={goal} caf={caf} drinks={drinks} reds={reds?.last ?? null} />
 
       <p className="muted text-xs">Not medical advice.</p>
       <UpdatedAt at={new Date().toISOString()} />

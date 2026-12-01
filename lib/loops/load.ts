@@ -96,7 +96,7 @@ const mondayOf = (d: string) => { const w = new Date(`${d}T12:00:00Z`).getUTCDay
 /**
  * Everything Phase 3 adds to Today. `found`: the coach engine's findings for today, whose swaps become proposal cards.
  */
-export async function loopCards(today: string, found: Finding[], settings: LoopSettings): Promise<LoopCards> {
+export async function loopCards(today: string, found: Finding[], settings: LoopSettings, fuelFlags = 0): Promise<LoopCards> {
   const end = addDays(today, 14);
   const [events, runs, body, shoeList, askedTimes] = await Promise.all([
     db().select().from(schema.calendarEvents).where(and(lte(schema.calendarEvents.startDate, end), gte(schema.calendarEvents.endDate, today), inArray(schema.calendarEvents.calendar, ["travel", "primary"]))).catch(() => []),
@@ -122,7 +122,7 @@ export async function loopCards(today: string, found: Finding[], settings: LoopS
       payload: { from: f.action.from, to: f.action.to, target: f.action.to, finding: f.id } });
   }
   const trend = bodyTrend(body, today);
-  const cp = today < LONDON_DATE ? carbProposal(trend, weeklyPct(trend), 0) : null;
+  const cp = today < LONDON_DATE ? carbProposal(trend, weeklyPct(trend), fuelFlags) : null;
   if (cp) wanted.push({ type: "carbs", date: today, dedupeKey: `carbs:${cp.key}:${mondayOf(today)}`, title: cp.title, body: cp.body, payload: { delta: cp.delta, dayTypes: cp.dayTypes } });
 
   const made = await Promise.all(wanted.map((w) => createProposal(w).catch(() => null)));
@@ -195,4 +195,10 @@ export async function runToCheckIn(today: string, runnaKinds: Record<string, str
       suggestedShoe: suggestShoe(kind ?? "easy", prevShoe) },
     checkIn: c,
   };
+}
+
+/** C7: what the run check-ins add to the run reviews (effort, backpack, fuel and gut), by Garmin activity id. */
+export async function reviewCheckIns(from: string, to: string): Promise<Record<number, { rpe: number | null; backpack: boolean | null; fuelG: number | null; gut: number | null }>> {
+  const rows = await runCheckIns(from, to);
+  return Object.fromEntries(rows.map((r) => [r.activityId, { rpe: r.c.rpe, backpack: r.c.backpack, fuelG: r.c.fuelG, gut: r.c.gut }]));
 }

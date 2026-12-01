@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CoachNotes, PredictionCard, Progress, Stat } from "@/components/dash";
 import { CascaisCard, FitnessCard, TuneUpCard, LastRunCard, SessionCard, PacesCard, WeekRunsCard } from "@/components/running-deep";
 import { PLAN_START } from "@/lib/dates";
@@ -24,6 +25,12 @@ import { RunCheckInCard } from "@/components/loops";
 import { runCheckIns, runToCheckIn, shoes } from "@/lib/loops/load";
 import { openQuestions, sessionLoad } from "@/lib/loops/run-checkin";
 import { mondayOf } from "@/lib/weeks";
+import { after } from "next/server";
+import { ForecastChart, IntensityBar } from "@/components/forecast-chart";
+import { forecastSeries, missingWeekEnds } from "@/lib/forecast-series";
+import { getMetrics, snapshots } from "@/lib/metrics";
+
+import { planWeek } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -51,10 +58,17 @@ export default async function Running({ searchParams }: { searchParams: Promise<
     shoes(d.today).catch(() => []),
   ]);
   const load = weekChecks.reduce((t, r) => t + (sessionLoad(r.c.rpe, r.minutes) ?? 0), 0);
+  // C8: the forecast by week from the daily snapshots; missing past weeks are filled in after the page is sent.
+  const [m, snaps] = await Promise.all([getMetrics(d.today), snapshots(PLAN_START, d.today).catch(() => [])]);
+  const points = forecastSeries(snaps.map((x) => ({ date: x.date, mid: x.data.forecast?.mid ?? null, fe: x.data.forecast?.fitnessEquivalent ?? null })));
+  const missing = missingWeekEnds(snaps.map((x) => x.date), d.today, PLAN_START);
+  if (missing.length) after(async () => { for (const day of missing.slice(-3)) await getMetrics(day).catch(() => null); });
+  const z = m.zones;
   return (
     <div className="space-y-3 pb-6">
-      <header>
+      <header className="flex items-end justify-between">
         <h1 className="large-title">Running</h1>
+        <Link href="/learn" className="text-accent mb-1 text-sm font-medium">Learn ›</Link>
       </header>
 
       <RunObjectiveCard objective={objective} tiers={tierStates(d.prediction)} phase={d.phase}
@@ -77,9 +91,10 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       <WeekRunsCard d={d} replies={weekReplies} />
       {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} replies={reviewReplies} />}
       {runCheck && (!runCheck.checkIn || openQuestions(runCheck.checkIn).length > 0) && <RunCheckInCard run={runCheck.run} initial={runCheck.checkIn} />}
-      {(load > 0 || shoeList.some((x) => x.km > 0)) && (
-        <section className="card space-y-2">
-          <h2 className="font-semibold">Load and shoes</h2>
+      {(load > 0 || shoeList.some((x) => x.km > 0) || z.easyMin + z.moderateMin + z.hardMin > 0) && (
+        <section className="card space-y-3">
+          <h2 className="font-semibold">Intensity, load and shoes</h2>
+          <IntensityBar easy={z.easyMin} moderate={z.moderateMin} hard={z.hardMin} band={m.targets.easyShare} />
           {load > 0 && <p className="text-sm">Session load this week: <span className="font-semibold tabular-nums">{load}</span> <span className="muted">(effort × minutes, from {weekChecks.length} check-in{weekChecks.length === 1 ? "" : "s"})</span></p>}
           <ul className="divide-y divide-[var(--line)] text-sm">
             {shoeList.map((x) => (
@@ -106,7 +121,8 @@ export default async function Running({ searchParams }: { searchParams: Promise<
       <h2 id="forecast" className="scroll-mt-6 px-1 pt-3 text-[22px]">Race forecast</h2>
       {d.prediction && (
         <>
-          <PredictionCard p={d.prediction} deep><FitnessCard p={d.prediction} inline /></PredictionCard>
+          {points.length > 0 && <section className="card"><ForecastChart points={points} tiers={m.targets.marathon} nowWeek={Math.min(26, planWeek(d.today))} /></section>}
+          <PredictionCard p={d.prediction} deep endurance={d.endurance}><FitnessCard p={d.prediction} inline /></PredictionCard>
           <CascaisCard p={d.prediction} daysToGo={d.races.find((r) => r.name.includes("Cascais"))?.daysToGo ?? null} />
           {d.tuneUps.map((u) => <TuneUpCard key={u.race.date} u={u} goal={d.prediction!.goal} />)}
           <PacesCard p={d.prediction} />

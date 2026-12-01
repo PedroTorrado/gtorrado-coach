@@ -192,7 +192,7 @@ export function kmMetrics(acts: RunLike[], today: string, monday: string): KmMet
 // ---------- Time in zone (this week, Mon-Sun) ----------
 
 export type ZoneMetrics = { easyMin: number; moderateMin: number; hardMin: number; easyShare: number | null };
-type ZoneAct = RunLike & { hr_zones?: Record<string, number | null>; duration_min?: number; backpack?: boolean };
+type ZoneAct = RunLike & { hr_zones?: Record<string, number | null>; duration_min?: number; backpack?: boolean; checkinRpe?: number | null };
 
 /** Garmin zones 1-2 easy, 3 moderate, 4-5 hard. Backpack commutes count as easy whatever the HR (C10). */
 export function zoneMetrics(acts: ZoneAct[], from: string, to: string): ZoneMetrics {
@@ -200,7 +200,8 @@ export function zoneMetrics(acts: ZoneAct[], from: string, to: string): ZoneMetr
   for (const a of acts) {
     const d = (a.start_local ?? "").slice(0, 10);
     if (!isRun(a) || d < from || d > to) continue;
-    if (a.backpack) { e += a.duration_min ?? 0; continue; }
+    // C10: backpack commutes run 5-10 bpm high, so they're judged by effort (check-in RPE), not HR zones.
+    if (a.backpack) { const r = a.checkinRpe ?? 3, t = a.duration_min ?? 0; if (r >= 7) h += t; else if (r >= 5) m += t; else e += t; continue; }
     const z = a.hr_zones ?? {};
     const g = (k: string) => num(z[k]) ?? 0;
     e += g("z1_min") + g("z2_min"); m += g("z3_min"); h += g("z4_min") + g("z5_min");

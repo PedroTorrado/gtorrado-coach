@@ -25,5 +25,6 @@ export function tighten(s: string): string {
 const pick = (xs: string[]) => xs.filter((x) => !ELSEWHERE.test(x)).slice(0, 2).map(tighten);
 
 export function shortReview(r: CoachReview): ShortReview {
-  return { verdict: r.headline, went: pick(r.went), improve: pick(r.work), next: pick(r.next) };
+  // C7: Improve is the execution lesson for this run type when there is one, else the review's own points.
+  return { verdict: r.headline, went: pick(r.went), improve: r.lesson?.length ? r.lesson.slice(0, 2) : pick(r.work), next: pick(r.next) };
 }

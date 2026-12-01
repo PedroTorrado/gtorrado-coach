@@ -11,7 +11,8 @@ import { activities, daySummaries, withSteps, type ActivitySummary, type DaySumm
 import { byPriority, type Insight } from "../insights";
 import { describe, isQuality } from "../runna";
 import { runKind, workoutNotes } from "../review";
-import { coachReview, type CoachReview } from "../session-review";
+import { coachReview, type CoachReview, type ReviewCheckIn } from "../session-review";
+import { reviewCheckIns } from "../loops/load";
 import { ATHLETE } from "../athlete";
 import { readinessOf, standAfter, weekShape, type Readiness } from "../run-coach";
 import { runPhaseOf, type RunPhase } from "../run-objective";
@@ -38,6 +39,8 @@ export type RunningDash = {
   thisWeek: { km: number; plannedKm: number; done: number; planned: number; missed: PlannedRun[] };
   adherence: { done: number; due: number };
   longest4w: number;
+  /** C8: what the endurance part of the forecast rests on (longest run in 6 weeks, average weekly km over 4 full weeks). */
+  endurance?: { longestKm: number; weeklyKm: number };
   vo2: { label: string; value: number | null }[];
   vo2Metrics: Vo2Metrics;
   nextQuality: PlannedRun | null;
@@ -122,7 +125,7 @@ export function recentWorkouts(today: string, plan: PlannedRun[], runs: Activity
 }
 
 /** Pure: everything the page shows, from activities, the Runna plan and daily summaries. Tested without a database. */
-export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }, races: Race[] = mergeRaces(today, []), comments: Record<string, string[]> = {}): RunningDash {
+export function buildRunning(today: string, acts: ActivitySummary[], plan: PlannedRun[], days: DaySummary[], future: { peakLongKm: number | null; peakWeekKm?: number | null } = { peakLongKm: null }, races: Race[] = mergeRaces(today, []), comments: Record<string, string[]> = {}, checkIns: Record<number, ReviewCheckIn> = {}): RunningDash {
   const runs = acts.filter(isRun);
   const weekStarts = lastWeeks(today, 12);
   const weeks: RunWeek[] = weekStarts.map((start) => {
@@ -172,7 +175,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
       const planned = p ? { ...p, easyPaceLimit: p.easyPaceLimit ?? null } : null;
       const stats = [a.distance_km ? `${round1(a.distance_km)} km` : null, a.avg_pace ? a.avg_pace.replace("/km", "") + "/km" : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
       out = { date, title: (p?.title ?? (a.name ?? "Run").split(" - ").pop()!), stats,
-        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === date) ?? null, plan.filter((q) => q.date > date).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null })), comments[date] ?? []) };
+        review: coachReview(a, planned, runKind(a, planned), days.find((x) => x.date === date) ?? null, plan.filter((q) => q.date > date).map((q) => ({ ...q, easyPaceLimit: q.easyPaceLimit ?? null })), comments[date] ?? [], checkIns[a.id] ?? null) };
     }
     reviewed.set(date, out);
     return out;
@@ -210,6 +213,7 @@ export function buildRunning(today: string, acts: ActivitySummary[], plan: Plann
   const recent = due.filter((p) => p.date >= addDays(today, -28));
   const vo2Now = [...days].reverse().map((d) => d.training?.vo2max_running as number | undefined).find((v) => typeof v === "number") ?? null;
   const full = weeks.slice(-5, -1);
+  dash.endurance = { longestKm: Math.round(Math.max(0, ...weeks.slice(-6).map((w) => w.longestKm))), weeklyKm: Math.round(full.reduce((s, w) => s + w.km, 0) / Math.max(1, full.length)) };
   dash.prediction = london ? predictMarathon({
     vo2max: vo2Now, race: bestRace(runs.filter((r) => day(r) >= addDays(today, -112))),
     longestKm: Math.max(0, ...weeks.slice(-6).map((w) => w.longestKm)),
@@ -358,7 +362,7 @@ async function getRunningUncached(today: string): Promise<RunningDash> {
     daySummaries(from, today).catch(() => [] as DaySummary[]),
     getRaces(today),
   ]);
-  const comments = await commentsFor(Array.from({ length: 8 }, (_, i) => addDays(today, -i)));
+  const [comments, checkIns] = await Promise.all([commentsFor(Array.from({ length: 8 }, (_, i) => addDays(today, -i))), reviewCheckIns(addDays(today, -8), today).catch(() => ({}))]);
   // The last week's runs get the watch's workout steps, so the session review can tell warm-up from reps.
   const recent = allActs.filter((a) => (a.start_local ?? "") >= addDays(today, -7));
   const stepped = new Map((await withSteps(recent).catch(() => recent)).map((a) => [a.id, a]));
@@ -368,5 +372,5 @@ async function getRunningUncached(today: string): Promise<RunningDash> {
   const weeksAhead = await db().select({ wk: sql<string>`date_trunc('week', ${schema.runnaSessions.date}::date)`, km: sql<number>`sum(${schema.runnaSessions.distanceKm})` })
     .from(schema.runnaSessions).where(gte(schema.runnaSessions.date, today)).groupBy(sql`1`);
   const peakWeekKm = Math.max(0, ...weeksAhead.map((w) => Number(w.km) || 0)) || null;
-  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm }, races, comments);
+  return buildRunning(today, acts, plan.filter((p) => !["stretch", "strength"].includes(p.kind)), days, { peakLongKm: peak?.km ?? null, peakWeekKm }, races, comments, checkIns);
 }

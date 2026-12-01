@@ -11,7 +11,7 @@ const Body = z.object({
     rpe: z.number().int().min(1).max(10).nullable(), legs: z.enum(["fresh", "ok", "heavy"]).nullable(),
     fuel: z.enum(["none", "gel", "drink", "both"]).nullable(), fuelG: z.number().int().min(0).max(400).nullable(), gut: z.number().int().min(0).max(10).nullable(),
     shoe: z.string().max(60).nullable(), backpack: z.boolean().nullable(),
-    niggle: z.enum(["none", "little", "yes"]).nullable(), niggleWhere: z.string().max(120), changesGait: z.boolean().nullable(),
+    niggle: z.enum(["none", "little", "yes"]).nullable(), niggleWhere: z.string().max(120), changesGait: z.boolean().nullable(), product: z.string().max(40).nullable().optional(),
   }),
 });
 
