@@ -84,6 +84,9 @@ const HEVY: [RegExp, RegExp][] = [
   [/back extension/i, /back extension/i], [/hip abduction/i, /abduction/i],
 ];
 
+/** The Hevy name pattern for a plan exercise (or one part of a superset), or null. */
+export const hevyPattern = (planText: string): RegExp | null => HEVY.find(([plan]) => plan.test(planText))?.[1] ?? null;
+
 type Logged = { name: string; sets: string };
 export function lastSets(item: PlanItem, history: { name: string; sets: string }[][]): string | null {
   const found: string[] = [];
