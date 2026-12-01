@@ -22,6 +22,16 @@ const G: [RegExp, Omit<Guide, "name">][] = [
     tip: "Small wobbles at the ankle are the point: let the ankle do the work, don't grab with the hip.",
     why: "After an ankle sprain the joint's balance sense drops, and that's what makes the next sprain likely. A few minutes each session retrains it.",
   }],
+  [/eversion/i, {
+    how: "Sit with a band looped round the outside of your foot and anchored to the side. Turn the sole of the foot outwards against the band, hold 1 s, return slowly.",
+    tip: "Only the ankle moves: keep the knee and hip still.",
+    why: "These muscles (the peroneals) stop the ankle rolling inwards. They're weakened by every sprain, so the left side needs them most.",
+  }],
+  [/hop and stick/i, {
+    how: "Small hop forwards on one leg, land softly and hold still for 2 seconds. Then sideways, then backwards.",
+    tip: "A quiet landing with the knee over the toes. If you wobble a lot, make the hop smaller.",
+    why: "Sprains happen on landing. This trains the ankle to catch you, which balance on the spot can't.",
+  }],
   [/tibialis/i, {
     how: "Back against a wall, heels about a foot out. Lift your toes towards your shins, then lower slowly.",
     tip: "Slow on the way down. 15-20 reps should burn at the front of the shin.",

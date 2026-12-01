@@ -285,7 +285,11 @@ export const ANKLE_WHY = "Ankle stability in every session: two left-ankle sprai
 export function withAnkle(ex: Exercise[], legs: boolean): Exercise[] {
   if (ex.some((e) => /single-leg balance|ankle/i.test(e.name))) return ex;
   const add: Exercise[] = legs
-    ? [{ name: "Single-leg balance, eyes closed or on a cushion", last: null, target: "3 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" }]
+    ? [
+      { name: "Single-leg balance, eyes closed or on a cushion", last: null, target: "3 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" },
+      { name: "Band ankle eversion (foot out against a band)", last: null, target: "3 × 15 each side, slow", lightTarget: "2 × 15 each side", priority: 2, plyo: false, note: "Strengthens the muscles that stop the ankle rolling" },
+      { name: "Single-leg hop and stick", last: null, target: "2 × 5 each leg: land and hold 2 s", lightTarget: "Skip today", priority: 2, plyo: true, note: "Teaches the ankle to land without rolling" },
+    ]
     : [
       { name: "Single-leg balance", last: null, target: "2 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" },
       { name: "Tibialis raises against a wall", last: null, target: "2 × 15", lightTarget: "2 × 15", priority: 3, plyo: false },
