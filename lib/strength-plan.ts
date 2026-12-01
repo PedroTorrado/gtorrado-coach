@@ -341,7 +341,10 @@ export function parseSaved(raw: string | null | undefined): SavedWeek | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw);
-    return v && typeof v === "object" && "modes" in v ? v as SavedWeek : { modes: v as Record<string, DayMode> };
+    if (!v || typeof v !== "object") return null;
+    // Older saves are a bare {date: mode} map; newer ones may hold only "gymDays" or "easy" (no modes).
+    const legacy = Object.keys(v).length > 0 && Object.keys(v).every((k) => /^\d{4}-\d{2}-\d{2}$/.test(k));
+    return legacy ? { modes: v as Record<string, DayMode> } : v as SavedWeek;
   } catch { return null; }
 }
 
