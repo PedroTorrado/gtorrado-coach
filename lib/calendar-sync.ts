@@ -40,8 +40,9 @@ export async function syncCalendars(): Promise<Record<string, number>> {
 }
 
 export async function storeEvents(key: Key, events: GEvent[], from: string): Promise<number> {
-  // The strength sessions this app writes to GT's calendar are already in the app: don't read them back.
-  const live = events.filter((e) => e.status !== "cancelled" && (e.start.date || e.start.dateTime) && !e.extendedProperties?.private?.claudio);
+  // The app's own strength events are the planned sessions on the strength calendar, so they're kept there
+  // (the strength plan ignores them as templates); anywhere else they're skipped.
+  const live = events.filter((e) => e.status !== "cancelled" && (e.start.date || e.start.dateTime) && (key === "strength" || !e.extendedProperties?.private?.claudio));
   const gone = events.filter((e) => e.status === "cancelled").map((e) => `${key}:${e.id}`);
   const d = db();
   if (gone.length) {

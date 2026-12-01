@@ -57,12 +57,12 @@ export function WeekPicker({ weeks, today, calendar = "connect" }: { weeks: { st
       {calendar === "create" ? (
         <div className="line flex items-start gap-2 border-t pt-2.5 text-xs">
           <span className="text-accent mt-px"><CalIcon /></span>
-          <span className="muted">One step left: in Google Calendar on a computer, create a calendar called <span className="font-medium text-[var(--ink)]">Strength Training</span>. Your sessions move there on their own.</span>
+          <span className="muted">Couldn&apos;t find your &quot;2027 London Strength Plan&quot; calendar in Google Calendar. Check it still exists with that exact name.</span>
         </div>
       ) : calendar === "on" ? (
         <div className="line flex items-start gap-2 border-t pt-2.5 text-xs">
           <span className="text-accent mt-px"><CalIcon /></span>
-          <span className="muted">On your &quot;Strength Training&quot; Google calendar: planned days as all-day events, moved to the time you trained once it&apos;s logged.</span>
+          <span className="muted">On your &quot;2027 London Strength Plan&quot; Google calendar: planned days as all-day events, moved to the time you trained once it&apos;s logged.</span>
         </div>
       ) : (
         <a href="/api/auth/login" className="line flex items-center gap-2 border-t pt-2.5 text-xs">

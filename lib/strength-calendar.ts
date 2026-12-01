@@ -6,15 +6,17 @@
  */
 import { addDays, londonDate } from "./dates";
 import { syncCalendarsIfDue } from "./calendar-sync";
-import { env, TZ } from "./env";
+import { CALENDARS, env, TZ } from "./env";
 import { activities, type ActivitySummary } from "./garmin";
-import { canWriteCalendar, deleteEvent, insertEvent, listCalendars, patchEvent, type NewEvent } from "./google";
+import { canWriteCalendar, deleteEvent, insertEvent, listCalendars, listEvents, patchEvent, type NewEvent } from "./google";
 import { getSetting, setSetting } from "./settings";
-import { getSeason, getStrengthPlan, type PlanDay, type TodayWorkout } from "./strength-plan";
+import { getSeason, getStrengthPlan, SNAPSHOT_KEY, type PlanDay, type TodayWorkout } from "./strength-plan";
 
-// The events go on their own calendar, so GT can show or hide them in Google Calendar. GT creates it once in Google
-// (the app's permission can add events but not create calendars). Earlier events on the main calendar are moved there.
-export const OUT_NAME = process.env.CAL_STRENGTH_OUT ?? "Strength Training";
+// The events go on GT's "2027 London Strength Plan" calendar (GT's choice, 1 Dec 2026), replacing the plan's own
+// sessions from 30 Nov 2026 on. Earlier events the app put on the main calendar are moved there.
+export const OUT_NAME = process.env.CAL_STRENGTH_OUT ?? CALENDARS.strength;
+const TAKEOVER_KEY = "strength_plan_takeover";
+export const TAKEOVER_FROM = "2026-11-30";
 export const NO_CALENDAR = `Create a calendar called "${OUT_NAME}" in Google Calendar`;
 const MAP_KEY = "strength_gcal";
 const STATUS_KEY = "strength_gcal_status";
@@ -103,6 +105,7 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
   try {
     const cal = (await listCalendars()).find((c) => c.summary.trim().toLowerCase() === OUT_NAME.toLowerCase())?.id;
     if (!cal) { await setStatus({ at: new Date().toISOString(), ok: false, message: NO_CALENDAR }); return { skipped: NO_CALENDAR }; }
+    await takeOverPlanCalendar(cal);
     const [plan, season, acts, raw] = await Promise.all([
       getStrengthPlan(today),
       getSeason(today),
@@ -170,4 +173,18 @@ export async function syncStrengthCalendarIfDue(): Promise<void> {
   const { allowed, last } = await calendarStatus();
   if (!allowed || (last && Date.now() - Date.parse(last.at) < 10 * 60_000)) return;
   await syncStrengthCalendar().catch((e) => console.error("strength calendar", e));
+}
+
+/**
+ * Once: the plan's own sessions from TAKEOVER_FROM on are replaced by the app's. Before deleting them, every plan
+ * session (past ones too) is saved in the app, because their descriptions hold the session contents week by week.
+ */
+async function takeOverPlanCalendar(cal: string) {
+  if (OUT_NAME !== CALENDARS.strength || (await getSetting(TAKEOVER_KEY))) return;
+  const evs = await listEvents(cal, "2026-09-01T00:00:00Z", "2027-06-30T23:59:59Z");
+  const originals = evs.filter((e) => e.status !== "cancelled" && !e.extendedProperties?.private?.claudio && (e.start.date || e.start.dateTime));
+  const day = (t: { date?: string; dateTime?: string }) => t.date ?? londonDate(new Date(t.dateTime!));
+  await setSetting(SNAPSHOT_KEY, JSON.stringify(originals.map((e) => ({ date: day(e.start), title: e.summary ?? "", description: e.description ?? null }))));
+  for (const e of originals) if (day(e.start) >= TAKEOVER_FROM) await deleteEvent(cal, e.id);
+  await setSetting(TAKEOVER_KEY, new Date().toISOString());
 }
