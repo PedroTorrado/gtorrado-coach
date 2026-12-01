@@ -251,17 +251,3 @@ async function takeOverPlanCalendar(cal: string) {
   for (const e of originals) if (day(e.start) >= TAKEOVER_FROM) await deleteEvent(cal, e.id);
   await setSetting(TAKEOVER_KEY, new Date().toISOString());
 }
-
-/**
- * Once: the plan's own sessions from TAKEOVER_FROM on are replaced by the app's. Before deleting them, every plan
- * session (past ones too) is saved in the app, because their descriptions hold the session contents week by week.
- */
-async function takeOverPlanCalendar(cal: string) {
-  if (OUT_NAME !== CALENDARS.strength || (await getSetting(TAKEOVER_KEY))) return;
-  const evs = await listEvents(cal, "2026-09-01T00:00:00Z", "2027-06-30T23:59:59Z");
-  const originals = evs.filter((e) => e.status !== "cancelled" && !e.extendedProperties?.private?.claudio && (e.start.date || e.start.dateTime));
-  const day = (t: { date?: string; dateTime?: string }) => t.date ?? londonDate(new Date(t.dateTime!));
-  await setSetting(SNAPSHOT_KEY, JSON.stringify(originals.map((e) => ({ date: day(e.start), title: e.summary ?? "", description: e.description ?? null }))));
-  for (const e of originals) if (day(e.start) >= TAKEOVER_FROM) await deleteEvent(cal, e.id);
-  await setSetting(TAKEOVER_KEY, new Date().toISOString());
-}
