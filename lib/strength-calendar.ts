@@ -47,7 +47,8 @@ export function desiredEvents(days: PlanDay[], workouts: Record<string, TodayWor
       const sets = setLines(act.description);
       const stats = [`${mins} min`, act.avg_hr ? `average HR ${Math.round(act.avg_hr)}` : null].filter(Boolean).join(" · ");
       out[d.date] = {
-        summary: `✅ ${d.done ?? act.name ?? "Strength"}`,
+        // Same icon as when planned (GT's choice): the green colour and real time show it's done.
+        summary: `${d.mode === "home" || /^home/i.test(d.done ?? act.name ?? "") ? "🏠" : "🏋️"} ${d.done ?? act.name ?? "Strength"}`,
         description: [
           `Done: ${hhmm(act.start_local!)} to ${hhmm(localPlus(act.start_local!, mins))} · ${stats}`,
           ...(sets.length ? ["", ...sets] : []),

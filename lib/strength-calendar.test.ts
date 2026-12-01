@@ -33,7 +33,7 @@ describe("strength calendar", () => {
     const acts = [{ id: 1, type: "strength_training", name: "Upper + Core", start_local: "2026-12-01 07:10:00", duration_min: 48.6, avg_hr: 112,
       description: "Logged with hevy2garmin\n• Warm up: 5 min\n• Bench press: 60kg × 8, 65kg × 6" }];
     const e = desiredEvents(days, {}, acts, "https://app")["2026-12-01"];
-    expect(e.summary).toBe("✅ Upper + Core");
+    expect(e.summary).toBe("🏋️ Upper + Core");
     expect(e.start).toEqual({ dateTime: "2026-12-01T07:10:00", timeZone: "Europe/London" });
     expect(e.end).toEqual({ dateTime: "2026-12-01T07:59:00", timeZone: "Europe/London" });
     expect(e.description).toContain("Done: 07:10 to 07:59 · 49 min · average HR 112");
