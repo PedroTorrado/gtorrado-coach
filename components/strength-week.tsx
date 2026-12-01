@@ -7,7 +7,7 @@ import type { DayMode } from "@/lib/strength-plan";
 const NEXT: Record<DayMode, DayMode> = { off: "gym", gym: "home", home: "off" };
 const LABEL: Record<DayMode, string> = { gym: "Gym", home: "Home", off: "–" };
 
-export type CalendarState = "on" | "connect" | "error";
+export type CalendarState = "on" | "connect" | "error" | "create";
 
 const CalIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -54,10 +54,15 @@ export function WeekPicker({ weeks, today, calendar = "connect" }: { weeks: { st
           </div>
         </div>
       ))}
-      {calendar === "on" ? (
+      {calendar === "create" ? (
         <div className="line flex items-start gap-2 border-t pt-2.5 text-xs">
           <span className="text-accent mt-px"><CalIcon /></span>
-          <span className="muted">On your Google Calendar: planned days as all-day events, moved to the time you trained once it&apos;s logged.</span>
+          <span className="muted">One step left: in Google Calendar on a computer, create a calendar called <span className="font-medium text-[var(--ink)]">Strength Training</span>. Your sessions move there on their own.</span>
+        </div>
+      ) : calendar === "on" ? (
+        <div className="line flex items-start gap-2 border-t pt-2.5 text-xs">
+          <span className="text-accent mt-px"><CalIcon /></span>
+          <span className="muted">On your &quot;Strength Training&quot; Google calendar: planned days as all-day events, moved to the time you trained once it&apos;s logged.</span>
         </div>
       ) : (
         <a href="/api/auth/login" className="line flex items-center gap-2 border-t pt-2.5 text-xs">

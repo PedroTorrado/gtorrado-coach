@@ -8,16 +8,19 @@ import { addDays, londonDate } from "./dates";
 import { syncCalendarsIfDue } from "./calendar-sync";
 import { env, TZ } from "./env";
 import { activities, type ActivitySummary } from "./garmin";
-import { canWriteCalendar, deleteEvent, insertEvent, patchEvent, type NewEvent } from "./google";
+import { canWriteCalendar, deleteEvent, insertEvent, listCalendars, patchEvent, type NewEvent } from "./google";
 import { getSetting, setSetting } from "./settings";
 import { getSeason, getStrengthPlan, type PlanDay, type TodayWorkout } from "./strength-plan";
 
-const CAL = "primary";
+// The events go on their own calendar, so GT can show or hide them in Google Calendar. GT creates it once in Google
+// (the app's permission can add events but not create calendars). Earlier events on the main calendar are moved there.
+export const OUT_NAME = process.env.CAL_STRENGTH_OUT ?? "Strength Training";
+export const NO_CALENDAR = `Create a calendar called "${OUT_NAME}" in Google Calendar`;
 const MAP_KEY = "strength_gcal";
 const STATUS_KEY = "strength_gcal_status";
 const DONE_COLOUR = "2"; // Google's "Sage": a quiet green for sessions done
 
-type Stored = Record<string, { id: string; sig: string }>;
+type Stored = Record<string, { id: string; sig: string; cal?: string }>; // cal: calendar id, "primary" when missing
 export type CalStatus = { at: string; ok: boolean; message?: string };
 
 const day = (a: ActivitySummary) => (a.start_local ?? "").slice(0, 10);
@@ -98,6 +101,8 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
   let stored: Stored = {};
   const next: Stored = {}, gone = new Set<string>();
   try {
+    const cal = (await listCalendars()).find((c) => c.summary.trim().toLowerCase() === OUT_NAME.toLowerCase())?.id;
+    if (!cal) { await setStatus({ at: new Date().toISOString(), ok: false, message: NO_CALENDAR }); return { skipped: NO_CALENDAR }; }
     const [plan, season, acts, raw] = await Promise.all([
       getStrengthPlan(today),
       getSeason(today),
@@ -109,19 +114,25 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
     const want = desiredEvents(days, plan.workouts, acts.slice().sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? "")), env("APP_URL"));
     let created = 0, updated = 0, removed = 0;
     for (const d of days) {
-      const have = stored[d.date], e = want[d.date];
+      let have: Stored[string] | undefined = stored[d.date];
+      const e = want[d.date];
+      // Made on another calendar (the main one, before the strength calendar existed): remove it there, recreate here.
+      if (have && (have.cal ?? "primary") !== cal) {
+        if (d.date >= today || e) { await deleteEvent(have.cal ?? "primary", have.id); have = undefined; if (!e) { gone.add(d.date); removed++; continue; } }
+        else { next[d.date] = have; continue; }
+      }
       if (e) {
         const sig = signature(e);
         if (have?.sig === sig) { next[d.date] = have; continue; }
         // Planned (all-day) to done (timed) is a patch of the same event; recreate it if GT deleted it in Google.
-        const g = have ? await patchEvent(CAL, have.id, e) : null;
-        if (g) { updated++; next[d.date] = { id: g.id, sig }; continue; }
-        const n = await insertEvent(CAL, e);
+        const g = have ? await patchEvent(cal, have.id, e) : null;
+        if (g) { updated++; next[d.date] = { id: g.id, sig, cal }; continue; }
+        const n = await insertEvent(cal, e);
         created++;
-        next[d.date] = { id: n.id, sig };
+        next[d.date] = { id: n.id, sig, cal };
       } else if (have) {
         if (d.date < today) { next[d.date] = have; continue; } // missed: keep it as a record
-        await deleteEvent(CAL, have.id);
+        await deleteEvent(cal, have.id);
         gone.add(d.date);
         removed++;
       }

@@ -1,6 +1,6 @@
 import { CoachNotes, Stat, Stats } from "@/components/dash";
 import { after } from "next/server";
-import { syncStrengthCalendarIfDue, calendarStatus } from "@/lib/strength-calendar";
+import { syncStrengthCalendarIfDue, calendarStatus, NO_CALENDAR } from "@/lib/strength-calendar";
 import { getStrength } from "@/lib/dash/strength";
 import { lastSyncLabel } from "@/lib/dash/updated";
 import { StreakChip } from "@/components/game";
@@ -61,7 +61,7 @@ export default async function Strength() {
       <ObjectiveCard objective={objective} phase={phase} />
       {game && <StreakChip s={game.streaks.find((x) => x.key === "gym")!} />}
 
-      {plan && <StrengthPlanner plan={plan} logged={logged} weekPicker={<WeekPicker calendar={cal.allowed ? (cal.last && !cal.last.ok ? "error" : "on") : "connect"} today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
+      {plan && <StrengthPlanner plan={plan} logged={logged} weekPicker={<WeekPicker calendar={cal.allowed ? (cal.last && !cal.last.ok ? (cal.last.message === NO_CALENDAR ? "create" : "error") : "on") : "connect"} today={plan.today} weeks={plan.weeks.map((w, i) => ({ start: w.start, label: i === 0 ? "This week" : "Next week", modes: Object.fromEntries(w.days.map((x) => [x.date, x.mode])) }))} />} />}
 
       <MuscleMap muscles={muscles} />
 
