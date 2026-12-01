@@ -19,9 +19,23 @@ export const rhrHighRule: Rule = (m) => (m.rhr.daysOff >= 3
 export const shortSleepRule: Rule = (m) => (m.sleep.shortRun >= 2
   ? { id: "sleep-short-2n", severity: "warning", template: "recovery.short-sleep", area: "recovery", action: { kind: "swap-strength", from: "Full body", to: "Upper + leg curl" } } : null);
 
+/** RHR 5+ bpm over baseline this morning (before it becomes a 3-day run). */
+export const rhrUpRule: Rule = (m) => (m.rhr.daysOff < 3 && m.rhr.today !== null && m.rhr.baseline !== null && m.rhr.today >= m.rhr.baseline + 5
+  ? { id: "rhr-up", severity: "watch", template: "recovery.rhr-up", area: "recovery", action: { kind: "none" } } : null);
+
+/** "Heavy legs" on an easy-run check-in (C6). */
+export const heavyLegsRule: Rule = (_m, c) => (c.lastRun?.legs === "heavy" && ["easy", "other"].includes(c.lastRun.kind)
+  ? { id: "heavy-legs", severity: "warning", template: "recovery.heavy-legs", area: "run", action: { kind: "none" } } : null);
+
+/** A niggle that changes gait: stop, and see a physio (Bupa). Overrides everything. */
+export const gaitPainRule: Rule = (_m, c) => (c.lastRun?.changesGait
+  ? { id: "pain-gait", severity: "stop", template: "pain.gait", area: "run", action: { kind: "see-professional", who: "a physio via Bupa" } } : null);
+
+const rhrUpToday = (m: Metrics) => m.rhr.today !== null && m.rhr.baseline !== null && m.rhr.today >= m.rhr.baseline + 5;
+
 /** A quality run on a day recovery is off: offer the easy swap (a card, never automatic). */
 export const swapQualityRule: Rule = (m, c) => {
-  const off = m.hrv.daysOff >= 3 || m.rhr.daysOff >= 3 || m.sleep.shortRun >= 2;
+  const off = m.hrv.daysOff >= 3 || m.rhr.daysOff >= 3 || rhrUpToday(m) || m.sleep.shortRun >= 2 || c.lastRun?.legs === "heavy";
   if (!off || !c.run || c.run.done || !QUALITY.includes(c.run.kind)) return null;
   return { id: "swap-quality", severity: "warning", template: "recovery.hrv-low", area: "run",
     action: { kind: "swap-run", from: c.run.title, to: `${c.run.km ? Math.round(c.run.km) : 10} km easy` } };
@@ -34,7 +48,7 @@ export const sleepBelowRule: Rule = (m) => (m.sleep.avg7H !== null && m.sleep.av
 export const weightStaleRule: Rule = (m) => (m.weight.stale
   ? { id: "weight-stale", severity: "info", template: "body.weight-stale", area: "body", action: { kind: "weigh-in" } } : null);
 
-export const RULES: Rule[] = [hrvLowRule, rhrHighRule, shortSleepRule, swapQualityRule, sleepBelowRule, weightStaleRule];
+export const RULES: Rule[] = [gaitPainRule, hrvLowRule, rhrHighRule, rhrUpRule, heavyLegsRule, shortSleepRule, swapQualityRule, sleepBelowRule, weightStaleRule];
 
 export function findings(m: Metrics, c: PlanContext): Finding[] {
   if (c.recoveryWeek) return []; // no targets in a recovery week; Today shows the recovery numbers instead

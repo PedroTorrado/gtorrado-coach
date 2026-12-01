@@ -5,12 +5,15 @@ import { getFood } from "@/lib/dash/food";
 import { mealsOn, menu as loadMenu } from "@/lib/meals";
 import { shortDate, weekdayShort } from "@/lib/weeks";
 import { UpdatedAt } from "@/components/service-worker";
+import { loopSettings, mealCheckData } from "@/lib/loops/load";
 
 export const dynamic = "force-dynamic";
 
 export default async function Food() {
   const d = await getFood();
-  const [meals, menu, m] = await Promise.all([mealsOn(d.today), loadMenu(), getMetrics(d.today)]);
+  const [meals, menu, m, settings] = await Promise.all([mealsOn(d.today), loadMenu(), getMetrics(d.today), loopSettings()]);
+  // N1: adherence is the headline (meals as planned, protein servings), grams second.
+  const checks = await mealCheckData(d.today, 24 * 60 - 1, settings.mealChecks === "off" ? "recap" : settings.mealChecks).catch(() => null);
   const w = m.weight;
   const t = d.week[0];
   return (
@@ -19,6 +22,12 @@ export default async function Food() {
         <h1 className="large-title">Food</h1>
         <p className="muted text-sm">Fuelling for the plan · no nuts</p>
       </header>
+
+      {checks?.adherence && (
+        <section className="card !py-3 flex items-baseline justify-between gap-2 text-sm">
+          <span className="eyebrow !text-[11px]">Today so far</span><span className="font-semibold tabular-nums">{checks.adherence}</span>
+        </section>
+      )}
 
       <FoodNow date={d.today} meals={meals} menu={menu} carbsTarget={d.week[0].carbs} proteinTarget={[130, 150]} />
 

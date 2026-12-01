@@ -33,7 +33,22 @@ export async function decide(id: number, d: Decision, edit?: Record<string, unkn
   const status = d === "accept" ? "accepted" : d === "edit" ? "edited" : "declined";
   const payload = d === "edit" && edit ? { ...cur.payload, ...edit } : cur.payload;
   const [row] = await db().update(schema.proposals).set({ status, payload, decidedAt: new Date() }).where(eq(schema.proposals.id, id)).returning();
+  if (row && status !== "declined") await apply(row).catch(() => {});
   return row;
+}
+
+/** What an accepted card changes in the app. Runna changes are GT's to make in Runna (the card says what). */
+async function apply(p: Proposal) {
+  if (p.type === "carbs") {
+    // N2: move easy and rest days' carbs by delta g/kg (never quality or long-run days).
+    const { getTargets, saveTargets } = await import("./targets");
+    const t = await getTargets();
+    const delta = Number(p.payload.delta) || 0;
+    const types = (Array.isArray(p.payload.dayTypes) ? p.payload.dayTypes : ["easy", "rest"]).filter((x): x is "easy" | "rest" => x === "easy" || x === "rest");
+    const carbs = { ...t.carbsGPerKg };
+    for (const k of types) carbs[k] = [Math.max(3, +(carbs[k][0] + delta).toFixed(1)), Math.max(3, +(carbs[k][1] + delta).toFixed(1))];
+    await saveTargets({ carbsGPerKg: carbs });
+  }
 }
 
 export async function markRunnaDone(id: number, done: boolean) {

@@ -14,6 +14,12 @@ import { LastSessionCard, TodayCallCard, WeekCard } from "@/components/today-sli
 import { Fold, NextActionCard, RecoveryRow, TomorrowStrip, TripCards } from "@/components/today-v2";
 import { SupplementChecklist } from "@/components/supplements";
 import { UpdatedAt } from "@/components/service-worker";
+import { ProposalCard } from "@/components/proposal-card";
+import { MealChecks, RecoveryWeekCard, RunCheckInCard, TravelCard, WeighIn } from "@/components/loops";
+import { loopCards, mealCheckData, runToCheckIn } from "@/lib/loops/load";
+import { dayTiming, reached } from "@/lib/loops/timing";
+import { backToTraining, postRaceLines } from "@/lib/loops/recovery-week";
+import { openQuestions } from "@/lib/loops/run-checkin";
 
 export const dynamic = "force-dynamic";
 // Room for the Google Calendar sync that runs after the page is sent.
@@ -27,6 +33,25 @@ export default async function Today() {
   const [t, game, days] = await Promise.all([getToday(), getGame().catch(() => null), getDayReviews().catch(() => null)]);
   after(() => syncStrengthCalendarIfDue());
   const hour = t.context.hour;
+  const nowMin = Number(new Date().toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" })) % 24 * 60 + new Date().getUTCMinutes();
+  const [loops, meals, runCheck] = await Promise.all([
+    loopCards(t.date, t.findings, t.loops).catch(() => null),
+    mealCheckData(t.date, nowMin, t.loops.mealChecks).catch(() => null),
+    runToCheckIn(t.date, Object.fromEntries(t.runs.map((r) => [t.date, r.kind]))).catch(() => null),
+  ]);
+  // Phase 3 timing: wake, bedtime and wind-down from GT's data (cards only, no pushes).
+  const tomorrowTrip = loops?.travel.find((p) => p.trip.date === t.tomorrow.date && p.trip.departMin != null);
+  const timing = dayTiming({
+    date: t.date, wake: t.metrics.wake, sleepH: t.metrics.targets.sleepH, fallAsleepMin: t.metrics.targets.fallAsleepMin,
+    runToday: t.runs.length > 0, departTomorrowMin: tomorrowTrip?.trip.departMin ?? null, overrides: t.loops.timing,
+  });
+  const rec = loops?.recovery;
+  const recCard = rec?.kind === "recovery-week" && rec.lastDay
+    ? { eyebrow: "Recovery week · last day", ...backToTraining(t.tomorrow.runs.map((r) => ({ date: t.tomorrow.date, title: r.title })), t.findings.filter((x) => x.severity !== "info").map((x) => x.text)) }
+    : rec?.kind === "recovery-week" ? { eyebrow: "Recovery week", title: "Sleep, HRV and resting HR back to normal", lines: ["No prescribed strength: optional 15-20 min of mobility or bodyweight core.", "Activities like skiing count in your load, with no targets. Protein stays at 4 servings."] }
+      : rec?.kind === "post-race" ? { eyebrow: "Race recovery", title: `${rec.day === 1 ? "The day after" : "Two days after"} ${rec.race}`, lines: postRaceLines(rec.race, rec.day) } : null;
+  // The run's check-in shows until it's answered (yesterday's only if nothing was answered at all).
+  const showRunCheck = runCheck && (runCheck.checkIn ? runCheck.run.date === t.date && openQuestions(runCheck.checkIn).length > 0 : true);
   const run = t.runs[0] ?? null;
   const gymDone = t.todaysActivities.some((a) => (a.type ?? "").includes("strength"));
   const verdict = days?.today.workouts.find((w) => w.review && /running/i.test(w.type))?.review?.headline ?? null;
@@ -36,8 +61,10 @@ export default async function Today() {
     gym: t.strength[0] ? { title: t.strength[0].title, done: gymDone } : null,
     tomorrowRun: t.tomorrow.runs[0] ?? null, tomorrowGym: t.tomorrow.gym,
     dayLabel: t.nutrition.label, carbs: range(t.nutrition.carbsG),
-    bedtime: t.metrics.wake.bedtimeMin != null ? clock(t.metrics.wake.bedtimeMin) : null, runVerdict: verdict,
+    bedtime: timing.bedtimeMin != null ? clock(timing.bedtimeMin) : null, runVerdict: verdict,
+    windDownNow: reached(nowMin, timing.windDownMin) && !reached(nowMin, timing.bedtimeMin), timingNote: timing.note,
   });
+  const w = t.metrics.weight;
   const f = t.metrics.forecast;
   const goal = t.metrics.fitness?.tiers.find((x) => x.key === "goal");
   return (
@@ -56,10 +83,15 @@ export default async function Today() {
       </header>
 
       <TodayCallCard c={todayCall(t)} />
+      {recCard && <RecoveryWeekCard {...recCard} />}
       <NextActionCard a={a} />
+      {loops?.proposals.map((p) => <section key={p.id} className="card"><ProposalCard p={p} bare /></section>)}
+      {showRunCheck && runCheck && <RunCheckInCard run={runCheck.run} initial={runCheck.checkIn} />}
+      {meals && meals.checks.length > 0 && <MealChecks date={t.date} checks={meals.checks} recap={meals.recap} adherence={meals.adherence} />}
       <RecoveryRow m={t.metrics} briefing={t.briefing?.text ?? plainBriefing(t)} />
       <TomorrowStrip t={t.tomorrow} />
-      <TripCards trips={t.trips} today={t.date} />
+      {loops ? loops.travel.map((p) => <TravelCard key={p.trip.key} plan={p} proposal={p.proposal} />) : <TripCards trips={t.trips} today={t.date} />}
+      {w.stale && hour >= 11 && <WeighIn date={t.date} prompt={w.latest ? `Last weighed ${w.daysSince} days ago (${w.latest.kg} kg). Weigh in at the gym?` : "No weight yet. Add your next gym weigh-in?"} />}
 
       <section className="card !py-3">
         <SupplementChecklist date={t.date} taken={days?.today.supplements ?? []} />

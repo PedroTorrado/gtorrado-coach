@@ -20,6 +20,10 @@ import { weekdayShort } from "@/lib/weeks";
 import { RunObjectiveCard } from "@/components/run-objective";
 import { getRunObjective, tierStates } from "@/lib/run-objective";
 import { UpdatedAt } from "@/components/service-worker";
+import { RunCheckInCard } from "@/components/loops";
+import { runCheckIns, runToCheckIn, shoes } from "@/lib/loops/load";
+import { openQuestions, sessionLoad } from "@/lib/loops/run-checkin";
+import { mondayOf } from "@/lib/weeks";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +44,13 @@ export default async function Running({ searchParams }: { searchParams: Promise<
   const reviewReplies = d.lastSession ? weekReplies[d.lastSession.date] ?? [] : [];
   const lastRunLabel = d.lastRun ? `${weekdayShort((d.lastRun.start_local ?? "").slice(0, 10))} ${(d.lastRun.name ?? "run").split(" - ").pop()}` : null;
   const adherence = d.adherence.due ? Math.round((d.adherence.done / d.adherence.due) * 100) : null;
+  // C6: the run check-in, this week's session load (RPE × minutes) and shoe mileage.
+  const [runCheck, weekChecks, shoeList] = await Promise.all([
+    runToCheckIn(d.today, Object.fromEntries(d.week.map((w) => [w.date, w.kind]))).catch(() => null),
+    runCheckIns(mondayOf(d.today), d.today).catch(() => []),
+    shoes(d.today).catch(() => []),
+  ]);
+  const load = weekChecks.reduce((t, r) => t + (sessionLoad(r.c.rpe, r.minutes) ?? 0), 0);
   return (
     <div className="space-y-3 pb-6">
       <header>
@@ -65,6 +76,21 @@ export default async function Running({ searchParams }: { searchParams: Promise<
 
       <WeekRunsCard d={d} replies={weekReplies} />
       {d.lastSession && <LastRunCard s={d.lastSession} today={d.today} replies={reviewReplies} />}
+      {runCheck && (!runCheck.checkIn || openQuestions(runCheck.checkIn).length > 0) && <RunCheckInCard run={runCheck.run} initial={runCheck.checkIn} />}
+      {(load > 0 || shoeList.some((x) => x.km > 0)) && (
+        <section className="card space-y-2">
+          <h2 className="font-semibold">Load and shoes</h2>
+          {load > 0 && <p className="text-sm">Session load this week: <span className="font-semibold tabular-nums">{load}</span> <span className="muted">(effort × minutes, from {weekChecks.length} check-in{weekChecks.length === 1 ? "" : "s"})</span></p>}
+          <ul className="divide-y divide-[var(--line)] text-sm">
+            {shoeList.map((x) => (
+              <li key={x.shoe.name} className="py-2">
+                <div className="flex justify-between gap-3"><span>{x.shoe.name} <span className="muted text-xs">{x.shoe.role}</span></span><span className={`tabular-nums ${x.state === "retire" ? "text-bad" : x.state === "near" ? "text-warn" : ""}`}>{x.km} km</span></div>
+                {x.note && <p className="text-warn text-xs">{x.note}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {(() => {
         const todayRun = d.todayRun && !d.week.some((w) => w.date === d.today && w.done) ? d.todayRun : null;
         return (

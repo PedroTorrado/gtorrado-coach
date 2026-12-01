@@ -19,6 +19,8 @@ export type PlanContext = {
   tomorrowGym: { title: string } | null;
   /** A recovery or holiday week: no strength targets. */
   recoveryWeek: boolean;
+  /** The latest run's check-in (C6), when it was yesterday or today: heavy legs and niggles feed the readiness rules (C9). */
+  lastRun?: { title: string; kind: string; legs: "fresh" | "ok" | "heavy" | null; niggle: "none" | "little" | "yes" | null; where: string; changesGait: boolean | null } | null;
 };
 
 export type Severity = "info" | "watch" | "warning" | "stop";

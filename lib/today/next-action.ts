@@ -18,6 +18,10 @@ export type NextActionInput = {
   /** The finished run's one-line verdict, when there is one. */
   runVerdict: string | null;
   recoveryWeek: boolean;
+  /** Past the wind-down time (45 min before bed). */
+  windDownNow?: boolean;
+  /** Why bedtime moved (an early departure tomorrow). */
+  timingNote?: string | null;
 };
 
 export type NextAction = {
@@ -77,8 +81,9 @@ export function nextAction(x: NextActionInput): NextAction {
     const tm = x.tomorrowRun;
     const prep = tm ? (tm.kind === "long" ? `Tomorrow is ${tm.title}: big low-fibre dinner tonight, gels and kit out.` : QUALITY.includes(tm.kind) ? `Tomorrow is ${tm.title}: bagel and honey ready for the morning.` : `Tomorrow: ${tm.title}.`) : x.tomorrowGym ? `Tomorrow: ${x.tomorrowGym} at the gym.` : "Tomorrow: rest from running.";
     return {
-      key: "evening", eyebrow: "Tonight", title: x.bedtime ? `Bed by ${x.bedtime}` : "Dinner and an early night",
-      lines: [`Dinner: protein plus starch (${x.dayLabel.toLowerCase()}, ${x.carbs} g carbs today). No snack at bedtime.`, prep],
+      key: "evening", eyebrow: x.windDownNow ? "Wind down now" : "Tonight", title: x.bedtime ? `Bed by ${x.bedtime}${tm && (tm.kind === "long" || QUALITY.includes(tm.kind)) ? ` for ${tm.title}` : ""}` : "Dinner and an early night",
+      lines: [x.windDownNow ? "Screens off and lights down: the next 45 minutes set up tonight's sleep." : `Dinner: protein plus starch (${x.dayLabel.toLowerCase()}, ${x.carbs} g carbs today). No snack at bedtime.`, prep, x.timingNote ?? null]
+        .filter((l): l is string => Boolean(l)),
       link: { href: "/nutrition", label: "Plan the food" },
     };
   }

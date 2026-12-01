@@ -168,6 +168,8 @@ export const mealLogs = app.table("meal_logs", {
   fatG: integer("fat_g"),
   kcal: integer("kcal"),
   menuItemId: integer("menu_item_id"),
+  /** N1: GT's answer to "as planned?" (as-planned | swapped | skipped); null for a meal logged by hand. */
+  planStatus: text("plan_status"),
   createdAt: created(),
 }, (t) => [index("meal_logs_date").on(t.date)]);
 
@@ -256,3 +258,16 @@ export const hevyWorkouts = app.table("hevy_workouts", {
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("hevy_workouts_date").on(t.date)]);
+
+// ---------- Claudio v2, Phase 3 ----------
+
+/** C6: GT's check-in after a Garmin run (RPE, legs, fuel and gut, shoe, backpack, niggle). */
+export const runCheckins = app.table("run_checkins", {
+  activityId: bigint("activity_id", { mode: "number" }).primaryKey(),
+  date: date("date").notNull(),
+  kind: text("kind"), // Runna kind of the run: easy | long | tempo ...
+  minutes: integer("minutes"),
+  km: doublePrecision("km"),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("run_checkins_date").on(t.date)]);

@@ -137,6 +137,33 @@ export const readinessScoreOnly = define({
   ],
 });
 
+export const rhrUp = define({
+  id: "recovery.rhr-up",
+  slots: (m, c) => (m.rhr.baseline !== null && m.rhr.today !== null ? { now: m.rhr.today, base: m.rhr.baseline, run: c.run && !c.run.done ? c.run.title : null } : null),
+  variants: [
+    (s) => `Resting HR ${f.bpm(s.now)} this morning, ${Math.round(s.now - s.base)} over your ${f.bpm(s.base)} normal. ${s.run ? `Swap ${s.run} for easy running` : "Keep today easy"} and check again tomorrow.`,
+    (s) => `Resting HR is ${Math.round(s.now - s.base)} bpm up on normal (${f.bpm(s.now)}). One easy day now saves a week later${s.run ? `: run ${s.run} easy` : ""}.`,
+  ],
+});
+
+export const heavyLegs = define({
+  id: "recovery.heavy-legs",
+  slots: (_m, c) => (c.lastRun && c.lastRun.legs === "heavy" ? { last: c.lastRun.title, run: c.run && !c.run.done ? c.run.title : null } : null),
+  variants: [
+    (s) => `Heavy legs on an easy run (${s.last}) is a fatigue sign. ${s.run ? `Run ${s.run} easy today;` : "Keep today easy;"} the quality comes back when the legs do.`,
+    (s) => `You said heavy legs on ${s.last}. ${s.run ? `${s.run} becomes an easy run today.` : "Easy running only today."} Sleep and carbs tonight.`,
+  ],
+});
+
+export const gaitPain = define({
+  id: "pain.gait",
+  slots: (_m, c) => (c.lastRun && c.lastRun.changesGait ? { where: c.lastRun.where || "the sore spot" } : null),
+  variants: [
+    (s) => `Pain in ${s.where} that changes how you run: stop running and book a physio via Bupa. Cross-train only if it's pain-free.`,
+    (s) => `Running with pain in ${s.where} that alters your stride risks a bigger injury. No running until a Bupa physio has looked at it.`,
+  ],
+});
+
 // ---------- Forecast and fitness (one figure, written one way) ----------
 
 export const forecastLine = define({
@@ -195,7 +222,7 @@ export const bedtime = define({
 
 export const TEMPLATES: AnyTemplate[] = [
   headlineKey, headlineLong, headlineEasy, headlineRest, headlineDone, headlineGentle, headlineRecover, headlineRecoveryWeek,
-  hrvLow, rhrHigh, shortSleep, sleepBelow, recoveryGood, readinessScoreOnly,
+  hrvLow, rhrHigh, rhrUp, heavyLegs, gaitPain, shortSleep, sleepBelow, recoveryGood, readinessScoreOnly,
   forecastLine, fitnessGap, vo2Line, weightStale, bedtime,
 ];
 

@@ -15,12 +15,15 @@ export function dayType(todayKinds: string[], tomorrowKinds: string[]): DayType 
   return "rest";
 }
 
-/** The day's food targets. Carbs per kg and protein come from the targets in settings (lib/targets.ts). */
-export function targets(type: DayType, weightKg: number, t: Targets = DEFAULT_TARGETS) {
-  const [lo, hi] = t.carbsGPerKg[type];
+/**
+ * The day's food targets. Carbs per kg and protein come from the targets in settings (lib/targets.ts).
+ * `recovery`: a recovery or holiday week uses the recovery day type whatever the day (protein unchanged).
+ */
+export function targets(type: DayType, weightKg: number, t: Targets = DEFAULT_TARGETS, recovery = false) {
+  const [lo, hi] = recovery ? t.carbsGPerKg.recovery : t.carbsGPerKg[type];
   return {
     type,
-    label: DAY_TYPE_LABEL[type],
+    label: recovery ? "Recovery week" : DAY_TYPE_LABEL[type],
     carbsG: [Math.round(lo * weightKg), Math.round(hi * weightKg)] as [number, number],
     proteinG: t.proteinG,
     proteinHits: t.proteinServings,

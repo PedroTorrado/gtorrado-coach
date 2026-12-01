@@ -26,6 +26,8 @@ const CONTEXTS: Record<string, PlanContext> = {
   easy: ctx({ run: { title: "12km Easy Run", kind: "easy", km: 12, easyPaceLimit: "4:55", done: false } }),
   done: ctx({ hour: 20, run: { title: "12km Easy Run", kind: "easy", km: 12, easyPaceLimit: "4:55", done: true }, tomorrowRun: { title: "800m Repeats", kind: "intervals" } }),
   rest: ctx(),
+  niggle: ctx({ run: { title: "800m Repeats", kind: "intervals", km: 11.2, easyPaceLimit: null, done: false },
+    lastRun: { title: "12km Easy Run", kind: "easy", legs: "heavy", niggle: "yes", where: "left ankle", changesGait: true } }),
 };
 
 const BANNED = /\b(nuts?|peanuts?|almonds?|cashews?|pistachios?|hazelnuts?|walnuts?|pecans?)\b|NaN|undefined|null|Infinity/i;
@@ -54,6 +56,23 @@ describe("every template renders cleanly with fixture data", () => {
   });
   it("matches the snapshot", () => {
     expect(out).toMatchSnapshot();
+  });
+});
+
+describe("readiness rules (C9)", () => {
+  it("heavy legs on an easy run offers the easy swap for today's 800s", () => {
+    const fs = findings(base, { ...CONTEXTS.niggle, lastRun: { ...CONTEXTS.niggle.lastRun!, changesGait: false, niggle: "none" } });
+    expect(fs.map((x) => x.id)).toContain("heavy-legs");
+    expect(fs.find((x) => x.id === "swap-quality")?.action).toEqual({ kind: "swap-run", from: "800m Repeats", to: "11 km easy" });
+  });
+  it("a niggle that changes gait is a stop: physio via Bupa", () => {
+    const fs = findings(base, CONTEXTS.niggle);
+    expect(fs[0]).toMatchObject({ id: "pain-gait", severity: "stop", action: { kind: "see-professional", who: "a physio via Bupa" } });
+  });
+  it("resting HR 5 over baseline this morning is a watch, and swaps the quality run", () => {
+    const m = { ...base, rhr: { ...base.rhr, daysOff: 1, today: (base.rhr.baseline ?? 45) + 6 } };
+    const fs = findings(m, CONTEXTS.quality);
+    expect(fs.map((x) => x.id)).toEqual(expect.arrayContaining(["rhr-up", "swap-quality"]));
   });
 });
 

@@ -13,7 +13,7 @@ export async function mealsOn(date: string): Promise<Meal[]> {
   return rows.map((r) => ({ id: r.id, date: r.date, slot: r.slot as MealSlot, title: r.title, details: r.details, carbsG: r.carbsG, proteinG: r.proteinG, fatG: r.fatG, kcal: r.kcal, menuItemId: r.menuItemId, time: hhmm(r.createdAt) }));
 }
 
-type NewMeal = Partial<Nutrition> & { date: string; slot: MealSlot; title: string; details?: string | null; menuItemId?: number | null; saveToMenu?: boolean };
+type NewMeal = Partial<Nutrition> & { date: string; slot: MealSlot; title: string; details?: string | null; menuItemId?: number | null; saveToMenu?: boolean; planStatus?: "swapped" };
 
 const n = (m: Partial<Nutrition>) => ({ carbsG: m.carbsG ?? null, proteinG: m.proteinG ?? null, fatG: m.fatG ?? null, kcal: m.kcal ?? null });
 
@@ -21,7 +21,7 @@ const n = (m: Partial<Nutrition>) => ({ carbsG: m.carbsG ?? null, proteinG: m.pr
 export async function addMeal(m: NewMeal) {
   let menuItemId = m.menuItemId ?? null;
   if (m.saveToMenu && !menuItemId) menuItemId = await addMenuItem({ slot: m.slot, title: m.title, details: m.details, ...n(m) });
-  const [row] = await db().insert(schema.mealLogs).values({ date: m.date, slot: m.slot, title: m.title, details: m.details || null, ...n(m), menuItemId }).returning({ id: schema.mealLogs.id });
+  const [row] = await db().insert(schema.mealLogs).values({ date: m.date, slot: m.slot, title: m.title, details: m.details || null, ...n(m), menuItemId, planStatus: m.planStatus ?? null }).returning({ id: schema.mealLogs.id });
   return row.id;
 }
 
