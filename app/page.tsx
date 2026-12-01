@@ -20,6 +20,17 @@ import { loopCards, mealCheckData, runToCheckIn } from "@/lib/loops/load";
 import { dayTiming, reached } from "@/lib/loops/timing";
 import { backToTraining, postRaceLines } from "@/lib/loops/recovery-week";
 import { openQuestions } from "@/lib/loops/run-checkin";
+import { LessonCard, RecallCard } from "@/components/learn";
+import { BloodsCard, DrinksRow, RedsCheckCard, RedsRaiseCard } from "@/components/insight";
+import { StoryCard } from "@/components/story-card";
+import { learnCards } from "@/lib/learn/load";
+import { drinksOn, fuellingFlags, getBloods, redsState } from "@/lib/food/load";
+import { fuelPlan } from "@/lib/food/gut-plan";
+import { caffeine } from "@/lib/food/drinks";
+import { bloodsCard, dinnerCarbs, nitrateLine } from "@/lib/food/season-food";
+import { storyTime } from "@/lib/story";
+import { storyData } from "@/lib/story-load";
+import { addDays } from "@/lib/dates";
 
 export const dynamic = "force-dynamic";
 // Room for the Google Calendar sync that runs after the page is sent.
@@ -34,10 +45,19 @@ export default async function Today() {
   after(() => syncStrengthCalendarIfDue());
   const hour = t.context.hour;
   const nowMin = Number(new Date().toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Europe/London" })) % 24 * 60 + new Date().getUTCMinutes();
-  const [loops, meals, runCheck] = await Promise.all([
-    loopCards(t.date, t.findings, t.loops).catch(() => null),
+  const race = [...t.races].sort((x, y) => x.daysToGo - y.daysToGo).find((r) => r.daysToGo >= 0) ?? null;
+  const weekdayNum = new Date(`${t.date}T12:00:00Z`).getUTCDay();
+  const [loops, meals, runCheck, learn, reds, drinks, bloods, story] = await Promise.all([
+    fuellingFlags(t.date, t.metrics).catch(() => 0).then((ff) => loopCards(t.date, t.findings, t.loops, ff)).catch(() => null),
     mealCheckData(t.date, nowMin, t.loops.mealChecks).catch(() => null),
     runToCheckIn(t.date, Object.fromEntries(t.runs.map((r) => [t.date, r.kind]))).catch(() => null),
+    // Phase 4: today's lesson and recall, the fuelling check, drinks, bloods and Sunday's story.
+    learnCards({ date: t.date, hour, planWeek: t.planWeek, todayRun: t.runs[0] ? { kind: t.runs[0].kind, done: t.runs[0].completed } : null,
+      tomorrowRunKind: t.tomorrow.runs[0]?.kind ?? null, recoveryWeek: t.context.recoveryWeek, raceInDays: race && race.daysToGo <= 7 ? race.daysToGo : null }, t.metrics).catch(() => null),
+    redsState(t.date, t.metrics).catch(() => null),
+    drinksOn(t.date).catch(() => ({ coffee: 0, alcohol: 0 })),
+    getBloods().then((b) => bloodsCard(b, t.date)).catch(() => null),
+    storyTime(weekdayNum, hour) ? storyData(t.date, t.metrics).catch(() => null) : Promise.resolve(null),
   ]);
   // Phase 3 timing: wake, bedtime and wind-down from GT's data (cards only, no pushes).
   const tomorrowTrip = loops?.travel.find((p) => p.trip.date === t.tomorrow.date && p.trip.departMin != null);
@@ -55,6 +75,10 @@ export default async function Today() {
   const run = t.runs[0] ?? null;
   const gymDone = t.todaysActivities.some((a) => (a.type ?? "").includes("strength"));
   const verdict = days?.today.workouts.find((w) => w.review && /running/i.test(w.type))?.review?.headline ?? null;
+  // N6 gel plan (today's long run, or tomorrow's in the evening), N8 caffeine, N9 nitrate, N10 carb timing.
+  const longRun = run?.kind === "long" && !run.completed ? run : hour >= 17 ? t.tomorrow.runs.find((r) => r.kind === "long") ?? null : null;
+  const fp = longRun?.distanceKm ? fuelPlan(Math.round(longRun.distanceKm * 5.6), t.planWeek) : null;
+  const caf = caffeine(t.metrics.weight.forTargets, timing.bedtimeMin);
   const a = nextAction({
     hour, recoveryWeek: t.context.recoveryWeek,
     run: run ? { title: run.title, kind: run.kind, summary: run.summary, km: run.distanceKm, done: run.completed } : null,
@@ -63,6 +87,10 @@ export default async function Today() {
     dayLabel: t.nutrition.label, carbs: range(t.nutrition.carbsG),
     bedtime: timing.bedtimeMin != null ? clock(timing.bedtimeMin) : null, runVerdict: verdict,
     windDownNow: reached(nowMin, timing.windDownMin) && !reached(nowMin, timing.bedtimeMin), timingNote: timing.note,
+    fuelLine: fp ? `Gels: ${fp.count} × ${fp.product.name} at ${fp.times.join(", ")} min (${fp.gph} g an hour).` : null,
+    caffeineLine: `Caffeine: one strong coffee (about ${caf.mg} mg) 45-60 min before.`,
+    nitrateLine: nitrateLine({ raceInDays: race?.daysToGo ?? null, raceName: race?.short ?? null, raceKm: race?.distanceKm ?? null, planWeek: t.planWeek, longRunToday: run?.kind === "long" }),
+    dinnerCarbs: dinnerCarbs(t.nutrition.type, t.tomorrow.runs.map((r) => r.kind)),
   });
   const w = t.metrics.weight;
   const f = t.metrics.forecast;
@@ -85,16 +113,23 @@ export default async function Today() {
       <TodayCallCard c={todayCall(t)} />
       {recCard && <RecoveryWeekCard {...recCard} />}
       <NextActionCard a={a} />
+      {story && <StoryCard s={story} />}
+      {learn?.recall && <RecallCard l={learn.recall} />}
       {loops?.proposals.map((p) => <section key={p.id} className="card"><ProposalCard p={p} bare /></section>)}
       {showRunCheck && runCheck && <RunCheckInCard run={runCheck.run} initial={runCheck.checkIn} />}
       {meals && meals.checks.length > 0 && <MealChecks date={t.date} checks={meals.checks} recap={meals.recap} adherence={meals.adherence} />}
+      {bloods && <BloodsCard {...bloods} />}
+      {reds?.last?.verdict.raise && reds.last.date >= addDays(t.date, -7) ? <RedsRaiseCard text={reds.last.verdict.text} flags={reds.last.flags} doctor={reds.last.verdict.doctor} />
+        : reds?.due && hour >= 8 && !t.context.recoveryWeek && <RedsCheckCard />}
+      {learn?.lesson && <LessonCard l={learn.lesson} />}
       <RecoveryRow m={t.metrics} briefing={t.briefing?.text ?? plainBriefing(t)} />
       <TomorrowStrip t={t.tomorrow} />
       {loops ? loops.travel.map((p) => <TravelCard key={p.trip.key} plan={p} proposal={p.proposal} />) : <TripCards trips={t.trips} today={t.date} />}
       {w.stale && hour >= 11 && <WeighIn date={t.date} prompt={w.latest ? `Last weighed ${w.daysSince} days ago (${w.latest.kg} kg). Weigh in at the gym?` : "No weight yet. Add your next gym weigh-in?"} />}
 
-      <section className="card !py-3">
+      <section className="card !py-3 space-y-3">
         <SupplementChecklist date={t.date} taken={days?.today.supplements ?? []} />
+        <DrinksRow coffee={drinks.coffee} alcohol={drinks.alcohol} cutoff={clock(caf.cutoffMin)} />
       </section>
 
       {f && (

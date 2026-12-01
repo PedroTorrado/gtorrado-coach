@@ -4,9 +4,14 @@ import { aerobicByHr, ATHLETE } from "./athlete";
 import type { ActivitySummary, DaySummary } from "./garmin";
 import type { Planned } from "./review";
 import { isQuality, repReview, warmupLap } from "./runna";
+import { executionLesson } from "./coach/rules/execution";
+import { gutTarget } from "./food/gut-plan";
+import { planWeek } from "./dates";
 
 /** went: what went well · stand: where this leaves you against the objective · work: what to improve · next: what's next */
-export type CoachReview = { headline: string; went: string[]; work: string[]; next: string[]; stand?: string[] };
+export type CoachReview = { headline: string; went: string[]; work: string[]; next: string[]; stand?: string[]; /** C7: the execution lesson, about the run itself. */ lesson?: string[] };
+/** What the run check-in adds to a review (C6). */
+export type ReviewCheckIn = { rpe: number | null; backpack: boolean | null; fuelG: number | null; gut: number | null };
 
 const GOAL = 241; // 4:01/km (sub-2:50 marathon pace) in seconds
 const sec = (p?: string | null) => { const m = p?.match(/(\d+):(\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
@@ -39,7 +44,7 @@ export function hilliness(a: ActivitySummary): { gain: number; perKm: number; fl
   return { gain: Math.round(gain), perKm: Math.round(perKm), flat: perKm < 10 };
 }
 
-export function coachReview(a: ActivitySummary, plan: Planned | null, kind: string, day: DaySummary | null, upcoming: Planned[], comments: string[] = []): CoachReview | null {
+export function coachReview(a: ActivitySummary, plan: Planned | null, kind: string, day: DaySummary | null, upcoming: Planned[], comments: string[] = [], checkIn: ReviewCheckIn | null = null): CoachReview | null {
   if (!/running/.test(a.type ?? "")) return null;
   const ctx = contextFrom(comments), hills = hilliness(a);
   const went: string[] = [], work: string[] = [], next: string[] = [];
@@ -146,5 +151,13 @@ export function coachReview(a: ActivitySummary, plan: Planned | null, kind: stri
   const tomorrow = upcoming.find((u) => u.date > (a.start_local ?? "").slice(0, 10));
   if (tomorrow && tomorrow.kind === "easy" && tomorrow !== key) next.push(`Tomorrow's ${tomorrow.title} is recovery: ${tomorrow.easyPaceLimit ? `no faster than ${tomorrow.easyPaceLimit}/km` : "conversational pace"}.`);
 
-  return { headline, went: went.slice(0, 4), work: work.slice(0, 3), next: next.slice(0, 3) };
+  const runDate = (a.start_local ?? "").slice(0, 10);
+  const lesson = executionLesson({
+    kind: isQuality(kind) && kind !== "race" ? (["intervals", "tempo", "threshold"].includes(kind) ? kind : "intervals") : kind,
+    reps: isQuality(kind) ? repReview(plan?.segments ?? [], plan?.actual?.laps, a.steps).map((r) => ({ paces: r.paces, target: sec(r.target) ?? 0 })) : undefined,
+    decoupling: num(a.decoupling), avgPace: sec(a.avg_pace), easyCap: sec(plan?.easyPaceLimit), avgHr: num(a.avg_hr), easyCeil: ATHLETE.easyCeil,
+    backpack: checkIn?.backpack ?? (ctx.backpack || null), rpe: checkIn?.rpe ?? num(a.rpe), minutes: num(a.duration_min),
+    fuelG: checkIn?.fuelG ?? null, gut: checkIn?.gut ?? null, gutTarget: runDate ? gutTarget(planWeek(runDate)) : null,
+  });
+  return { headline, went: went.slice(0, 4), work: work.slice(0, 3), next: next.slice(0, 3), lesson };
 }

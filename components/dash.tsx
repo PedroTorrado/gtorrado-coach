@@ -1,3 +1,4 @@
+import { raceTime } from "@/lib/predict";
 /** Dashboard building blocks: stat tiles, coach notes, progress bar and small SVG charts (server-rendered, no library). */
 import { aiEnabled } from "@/lib/ai/flag";
 import Link from "next/link";
@@ -230,7 +231,7 @@ export const clock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor
 export const perKm = (s: number, km = 42.195) => { const p = Math.floor(s / km); return `${Math.floor(p / 60)}:${String(p % 60).padStart(2, "0")}/km`; };
 export const hmsClock = (s: number) => `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 /** Marathon estimate: now and after the plan as ranges on one time scale, with the goal marked. */
-export function PredictionCard({ p, compact = false, deep = false, children }: { p: import("@/lib/predict").Prediction; compact?: boolean; deep?: boolean; children?: React.ReactNode }) {
+export function PredictionCard({ p, compact = false, deep = false, endurance, children }: { p: import("@/lib/predict").Prediction; compact?: boolean; deep?: boolean; endurance?: { longestKm: number; weeklyKm: number }; children?: React.ReactNode }) {
   if (compact) {
     const Col = ({ label, t, accent }: { label: string; t: number; accent?: boolean }) => (
       <div className="rounded-2xl bg-[var(--fill)] px-2 py-2.5 text-center">
@@ -294,11 +295,19 @@ export function PredictionCard({ p, compact = false, deep = false, children }: {
         <span className="muted text-xs">goal {clock(p.goal)} · {perKm(p.goal)}</span>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-[var(--fill)] p-3">
-          <div className="muted text-xs">If you raced it now</div>
-          <div className="mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.nowMid)}</div>
-          <div className="muted text-xs tabular-nums">{perKm(p.nowMid)} · {clock(p.now[0])}-{clock(p.now[1])}</div>
-        </div>
+        {deep ? (
+          <div className="rounded-2xl bg-[var(--fill)] p-3">
+            <div className="muted text-xs">Fitness-equivalent (VDOT)</div>
+            <div className="mt-0.5 text-3xl font-semibold tabular-nums">≈ {clock(raceTime(p.fitnessToday))}</div>
+            <div className="muted text-xs tabular-nums">endurance still building: {clock(p.nowMid)}</div>
+          </div>
+        ) : (
+          <div className="rounded-2xl bg-[var(--fill)] p-3">
+            <div className="muted text-xs">If you raced it now</div>
+            <div className="mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.nowMid)}</div>
+            <div className="muted text-xs tabular-nums">{perKm(p.nowMid)} · {clock(p.now[0])}-{clock(p.now[1])}</div>
+          </div>
+        )}
         <div className="rounded-2xl bg-[var(--fill)] p-3">
           <div className="muted text-xs">London, after the plan</div>
           <div className="text-accent mt-0.5 text-3xl font-semibold tabular-nums">{clock(p.endMid)}</div>
@@ -317,6 +326,10 @@ export function PredictionCard({ p, compact = false, deep = false, children }: {
           <span className="absolute right-0">{clock(max)}</span>
         </div>
       </div>
+      {deep && (() => {
+        const gap = Math.round((p.nowMid - raceTime(p.fitnessToday)) / 60);
+        return gap > 0 ? <p className="text-sm leading-relaxed">The {gap}-minute gap is endurance{endurance ? `: longest run ${endurance.longestKm} km in 6 weeks, about ${endurance.weeklyKm} km a week` : ""}. It closes as the long runs pass 30 km and the weeks get bigger.</p> : null;
+      })()}
       <p className="text-sm leading-relaxed">
         {p.endMid <= p.goal
           ? `Sub-${clock(p.goal)} is on track if you keep doing the plan.`

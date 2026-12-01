@@ -1,13 +1,15 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { SUPPLEMENTS } from "@/lib/supplements-list";
+import { supplementsFor } from "@/lib/food/season-food";
 
 /** Tick boxes for the day's supplements. Saves on each tap; works for today and yesterday. */
 export function SupplementChecklist({ date, taken }: { date: string; taken: string[] }) {
   const router = useRouter();
   const [on, setOn] = useState(new Set(taken));
   const [err, setErr] = useState("");
+  // N9: vitamin D only October to March.
+  const SUPPLEMENTS = supplementsFor(date);
 
   async function toggle(key: string) {
     const next = new Set(on);
@@ -29,14 +31,14 @@ export function SupplementChecklist({ date, taken }: { date: string; taken: stri
     router.refresh();
   }
 
-  const done = on.size === SUPPLEMENTS.length;
+  const done = SUPPLEMENTS.every((s) => on.has(s.key));
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <span className="eyebrow !text-[11px]">Supplements</span>
         {!done && <button type="button" onClick={allTaken} className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-white">All taken</button>}
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${SUPPLEMENTS.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {SUPPLEMENTS.map((s) => {
           const checked = on.has(s.key);
           return (
@@ -48,7 +50,7 @@ export function SupplementChecklist({ date, taken }: { date: string; taken: stri
           );
         })}
       </div>
-      {done && <p className="text-good text-xs">All three taken.</p>}
+      {done && <p className="text-good text-xs">All {SUPPLEMENTS.length === 3 ? "three" : "two"} taken.</p>}
       {err && <p className="text-bad text-xs">{err}</p>}
     </div>
   );

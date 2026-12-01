@@ -46,3 +46,16 @@ describe("the next action follows the day", () => {
     }
   });
 });
+
+describe("Phase 4 lines in the next action", () => {
+  it("caffeine before a quality run; the gel plan before a long run", () => {
+    expect(nextAction({ ...base, caffeineLine: "Caffeine: one strong coffee." }).lines).toContain("Caffeine: one strong coffee.");
+    const long = nextAction({ ...base, run: { title: "23km Long Run", kind: "long", summary: "23 km", km: 23, done: false }, fuelLine: "Gels: 3 × Beta Fuel.", caffeineLine: "Caffeine." });
+    expect(long.lines).toContain("Gels: 3 × Beta Fuel.");
+    expect(long.lines).not.toContain("Caffeine.");
+  });
+  it("rest day before a quality day: most carbs at dinner", () => {
+    const a = nextAction({ ...base, hour: 19, run: null, gym: null, dayLabel: "Rest day", carbs: "300-375", dinnerCarbs: true, tomorrowRun: { title: "800m Repeats", kind: "intervals" } });
+    expect(a.lines[0]).toMatch(/Most of today's carbs at dinner/);
+  });
+});

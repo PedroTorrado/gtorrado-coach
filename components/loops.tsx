@@ -7,12 +7,13 @@ import type { ProposalView } from "@/lib/proposals";
 import type { TravelOption, TravelPlan } from "@/lib/loops/travel";
 import type { CheckSlot } from "@/lib/loops/meal-checks";
 import { EMPTY_RUN_CHECKIN, openQuestions, SHOES, type RunCheckIn } from "@/lib/loops/run-checkin";
+import { GUT_PRODUCTS } from "@/lib/food/gut-plan";
 
 const post = (url: string, body: unknown) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.ok).catch(() => false);
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 const dayName = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" });
 
-function Chips<T extends string | number | boolean>({ value, options, onChange, label }: { value: T | null; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Chips<T extends string | number | boolean>({ value, options, onChange, label }: { value: T | null; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5 text-sm font-medium">{value === null && <span className="bg-accent h-1.5 w-1.5 rounded-full" aria-hidden />}{label}</div>
@@ -189,7 +190,8 @@ export function RunCheckInCard({ run, initial }: { run: RunForCheckIn; initial: 
       <Chips label="Fuel taken" value={c.fuel} onChange={(v) => set("fuel", v)} options={[["none", "None"], ["gel", "Gel"], ["drink", "Drink"], ["both", "Both"]]} />
       {c.fuel && c.fuel !== "none" && (
         <>
-          <Chips label="Carbs taken" value={c.fuelG} onChange={(v) => set("fuelG", v)} options={[[25, "25 g"], [40, "40 g"], [60, "60 g"], [80, "80 g"], [100, "100 g+"]]} />
+          <Chips label="Carbs taken" value={c.fuelG} onChange={(v) => set("fuelG", v)} options={[[25, "25 g"], [40, "40 g"], [60, "60 g"], [80, "80 g"], [120, "120 g"], [160, "160 g+"]]} />
+          {c.fuel !== "drink" && <Chips label="Which gel" value={c.product ?? null} onChange={(v) => set("product", v)} options={GUT_PRODUCTS.filter((p) => p.water !== "drink").map((p) => [p.key, p.name.replace(/ gel$/, "")] as [string, string])} />}
           <Chips label="Gut, 0 (bad) to 10 (perfect)" value={c.gut} onChange={(v) => set("gut", v)} options={[0, 2, 4, 6, 8, 10].map((n) => [n, String(n)] as [number, string])} />
         </>
       )}

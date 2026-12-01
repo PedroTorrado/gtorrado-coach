@@ -22,6 +22,14 @@ export type NextActionInput = {
   windDownNow?: boolean;
   /** Why bedtime moved (an early departure tomorrow). */
   timingNote?: string | null;
+  /** N6: the gel plan for today's (or, in the evening, tomorrow's) long run. */
+  fuelLine?: string | null;
+  /** N8: the pre-session caffeine line for a quality run. */
+  caffeineLine?: string | null;
+  /** N9: nitrate (beetroot) timing around a race. */
+  nitrateLine?: string | null;
+  /** N10: a rest or easy day before a quality day: most of the carbs at dinner. */
+  dinnerCarbs?: boolean;
 };
 
 export type NextAction = {
@@ -54,7 +62,7 @@ export function nextAction(x: NextActionInput): NextAction {
   if (run && !run.done && x.hour < 14) {
     return {
       key: "pre-run", eyebrow: "Next · the run", title: run.title,
-      lines: [run.summary, preRunFuel(run.kind, run.km), kit(run.kind)].filter((l): l is string => Boolean(l)),
+      lines: [run.summary, preRunFuel(run.kind, run.km), run.kind === "long" ? x.fuelLine ?? null : null, QUALITY.includes(run.kind) ? x.caffeineLine ?? null : null, kit(run.kind), x.nitrateLine ?? null].filter((l): l is string => Boolean(l)),
       link: { href: "/running?open=session#session", label: "Paces and why" },
     };
   }
@@ -79,10 +87,12 @@ export function nextAction(x: NextActionInput): NextAction {
   // Evening: dinner, bed, tomorrow.
   if (x.hour >= 17) {
     const tm = x.tomorrowRun;
-    const prep = tm ? (tm.kind === "long" ? `Tomorrow is ${tm.title}: big low-fibre dinner tonight, gels and kit out.` : QUALITY.includes(tm.kind) ? `Tomorrow is ${tm.title}: bagel and honey ready for the morning.` : `Tomorrow: ${tm.title}.`) : x.tomorrowGym ? `Tomorrow: ${x.tomorrowGym} at the gym.` : "Tomorrow: rest from running.";
+    const prep = tm ? (tm.kind === "long" ? `Tomorrow is ${tm.title}: big low-fibre dinner tonight, gels and kit out.${x.fuelLine ? ` ${x.fuelLine}` : ""}` : QUALITY.includes(tm.kind) ? `Tomorrow is ${tm.title}: bagel and honey ready for the morning.` : `Tomorrow: ${tm.title}.`) : x.tomorrowGym ? `Tomorrow: ${x.tomorrowGym} at the gym.` : "Tomorrow: rest from running.";
     return {
       key: "evening", eyebrow: x.windDownNow ? "Wind down now" : "Tonight", title: x.bedtime ? `Bed by ${x.bedtime}${tm && (tm.kind === "long" || QUALITY.includes(tm.kind)) ? ` for ${tm.title}` : ""}` : "Dinner and an early night",
-      lines: [x.windDownNow ? "Screens off and lights down: the next 45 minutes set up tonight's sleep." : `Dinner: protein plus starch (${x.dayLabel.toLowerCase()}, ${x.carbs} g carbs today). No snack at bedtime.`, prep, x.timingNote ?? null]
+      lines: [x.windDownNow ? "Screens off and lights down: the next 45 minutes set up tonight's sleep."
+        : x.dinnerCarbs && tm ? `Most of today's carbs at dinner (${x.carbs} g today): a big plate of rice, pasta or potatoes before ${tm.title}. No snack at bedtime.`
+          : `Dinner: protein plus starch (${x.dayLabel.toLowerCase()}, ${x.carbs} g carbs today). No snack at bedtime.`, prep, x.nitrateLine ?? null, x.timingNote ?? null]
         .filter((l): l is string => Boolean(l)),
       link: { href: "/nutrition", label: "Plan the food" },
     };

@@ -271,3 +271,47 @@ export const runCheckins = app.table("run_checkins", {
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("run_checkins_date").on(t.date)]);
+
+// ---------- Claudio v2, Phase 4 ----------
+
+/** Learn: which lessons GT has seen, and the next-morning recall answer. A wrong recall brings the lesson back. */
+export const lessonProgress = app.table("lesson_progress", {
+  lessonId: text("lesson_id").primaryKey(),
+  shownOn: date("shown_on").notNull(),
+  answeredOn: date("answered_on"),
+  answer: integer("answer"),
+  correct: boolean("correct"),
+  times: integer("times").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** N8: one-tap coffee and alcohol logging. */
+export const drinkLogs = app.table("drink_logs", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  kind: text("kind").notNull(), // coffee | alcohol
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("drink_logs_date").on(t.date)]);
+
+/** N4: the monthly under-fuelling (REDs) check: six chip answers and the flags that fired. */
+export const redsChecks = app.table("reds_checks", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  answers: jsonb("answers").$type<Record<string, number>>().notNull(),
+  flags: jsonb("flags").$type<string[]>().notNull().default([]),
+  createdAt: created(),
+});
+
+/** N5: sweat-rate tests. rate = (before − after + fluid) / hours. */
+export const sweatTests = app.table("sweat_tests", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(),
+  activityId: bigint("activity_id", { mode: "number" }),
+  beforeKg: doublePrecision("before_kg").notNull(),
+  afterKg: doublePrecision("after_kg").notNull(),
+  fluidMl: integer("fluid_ml").notNull().default(0),
+  minutes: integer("minutes").notNull(),
+  tempC: doublePrecision("temp_c"),
+  rateLph: doublePrecision("rate_lph").notNull(),
+  createdAt: created(),
+});

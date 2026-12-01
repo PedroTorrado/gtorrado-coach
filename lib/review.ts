@@ -10,10 +10,12 @@ import { addDays, londonDate } from "./dates";
 import { activities, daySummaries, withSteps, type ActivitySummary, type DaySummary } from "./garmin";
 import { byPriority, type Insight } from "./insights";
 import { isQuality, repReview } from "./runna";
-import { coachReview, type CoachReview } from "./session-review";
+import { coachReview, type CoachReview, type ReviewCheckIn } from "./session-review";
+import { reviewCheckIns } from "./loops/load";
 import { commentsFor } from "./replies";
 import type { RunnaSegment } from "@/db/schema";
-import { SUPPLEMENTS, takenOn } from "./supplements";
+import { takenOn } from "./supplements";
+import { supplementsFor } from "./food/season-food";
 import { KEY_LIFTS, topSet } from "./dash/strength";
 import { avg, paceSec } from "./weeks";
 
@@ -138,12 +140,12 @@ export function dayNotes(date: string, day: DaySummary | null, prior: DaySummary
     const bb = num(day.daily?.body_battery_at_wake);
     if (bb !== null && bb < 40) out.push({ code: `day-${date}-bb-low`, level: "watch", text: `Body Battery only ${bb} at wake: you're starting the day low on energy.` });
   }
-  const missing = SUPPLEMENTS.filter((s) => !supplementsTaken.includes(s.key));
+  const missing = supplementsFor(date).filter((s) => !supplementsTaken.includes(s.key));
   if (!isToday && missing.length) out.push({ code: `day-${date}-supps`, level: "info", text: `Not ticked: ${missing.map((s) => s.label).join(" and ")}. ${missing.some((m) => m.key === "creatine") ? "Creatine works by saturation, so one missed day doesn't matter: just take today's." : "Easy to forget: keep them next to your coffee."}` });
   return byPriority(out);
 }
 
-export function buildDayReview(date: string, acts: ActivitySummary[], plan: Planned[], days: DaySummary[], supplementsTaken: string[], today: string, upcoming: Planned[] = [], comments: string[] = []): DayReview {
+export function buildDayReview(date: string, acts: ActivitySummary[], plan: Planned[], days: DaySummary[], supplementsTaken: string[], today: string, upcoming: Planned[] = [], comments: string[] = [], checkIns: Record<number, ReviewCheckIn> = {}): DayReview {
   const dayActs = acts.filter((a) => (a.start_local ?? "").startsWith(date)).sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? ""));
   const dayPlan = plan.filter((p) => p.date === date);
   const usedPlans = new Set<Planned>();
@@ -154,7 +156,7 @@ export function buildDayReview(date: string, acts: ActivitySummary[], plan: Plan
       ? [a.distance_km ? `${a.distance_km.toFixed(1)} km` : null, a.avg_pace, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ")
       : [a.duration_min ? `${Math.round(a.duration_min)} min` : null, a.sets ? `${a.sets} sets` : null, a.avg_hr ? `HR ${Math.round(a.avg_hr)}` : null].filter(Boolean).join(" · ");
     return { id: a.id, title: p?.title ?? a.name ?? a.type ?? "Workout", type: a.type ?? "", time: a.start_local?.slice(11, 16) ?? null, stats, notes: byPriority(workoutNotes(a, p, date)),
-      review: isRun(a) ? coachReview(a, p, runKind(a, p), days.find((d) => d.date === date) ?? null, upcoming.filter((u) => u.date > date), comments) : null };
+      review: isRun(a) ? coachReview(a, p, runKind(a, p), days.find((d) => d.date === date) ?? null, upcoming.filter((u) => u.date > date), comments, checkIns[a.id] ?? null) : null };
   });
   const missed = date < today ? dayPlan.filter((p) => !usedPlans.has(p)) : [];
   const day = days.find((d) => d.date === date) ?? null;
@@ -171,12 +173,12 @@ export async function getDayReviews(today = londonDate()): Promise<{ today: DayR
     daySummaries(addDays(today, -30), today).catch(() => [] as DaySummary[]),
     takenOn([y, today]),
   ]);
-  const [comments, acts] = await Promise.all([commentsFor([y, today]), withSteps(rawActs).catch(() => rawActs)]);
+  const [comments, acts, checkIns] = await Promise.all([commentsFor([y, today]), withSteps(rawActs).catch(() => rawActs), reviewCheckIns(y, today).catch(() => ({}))]);
   const all = plan.filter((p) => !["stretch", "strength"].includes(p.kind));
   const runPlan = all.filter((p) => p.date <= today), upcoming = all.filter((p) => p.date > y);
   return {
-    today: buildDayReview(today, acts, runPlan, days, taken[today] ?? [], today, upcoming, comments[today] ?? []),
-    yesterday: buildDayReview(y, acts, runPlan, days, taken[y] ?? [], today, upcoming, comments[y] ?? []),
+    today: buildDayReview(today, acts, runPlan, days, taken[today] ?? [], today, upcoming, comments[today] ?? [], checkIns),
+    yesterday: buildDayReview(y, acts, runPlan, days, taken[y] ?? [], today, upcoming, comments[y] ?? [], checkIns),
   };
 }
 

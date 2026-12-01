@@ -9,8 +9,10 @@ export type RunCheckIn = {
   fuel: Fuel | null; fuelG: number | null; gut: number | null;
   shoe: string | null; backpack: boolean | null;
   niggle: Niggle | null; niggleWhere: string; changesGait: boolean | null;
+  /** N6: the gel or drink used (GUT_PRODUCTS key), for the products table. */
+  product?: string | null;
 };
-export const EMPTY_RUN_CHECKIN: RunCheckIn = { rpe: null, legs: null, fuel: null, fuelG: null, gut: null, shoe: null, backpack: null, niggle: null, niggleWhere: "", changesGait: null };
+export const EMPTY_RUN_CHECKIN: RunCheckIn = { rpe: null, legs: null, fuel: null, fuelG: null, gut: null, shoe: null, backpack: null, niggle: null, niggleWhere: "", changesGait: null, product: null };
 
 /** The questions still open (gut only after fuelling, where only for a niggle). */
 export function openQuestions(c: RunCheckIn): string[] {

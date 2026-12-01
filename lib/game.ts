@@ -6,7 +6,7 @@ import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate, PLAN_START } from "./dates";
 import { activities, daySummaries, type ActivitySummary, type DaySummary } from "./garmin";
-import { SUPPLEMENTS } from "./supplements-list";
+import { supplementsFor } from "./food/season-food";
 import { inWeek, mondayOf, paceSec, round1, shortDate } from "./weeks";
 
 export const XP = { km: 10, planRun: 50, gym: 40, goodNight: 20, supplement: 5 } as const;
@@ -91,7 +91,7 @@ export function buildGame(today: string, acts: ActivitySummary[], plan: PlanRun[
     return { c, best };
   })();
   // Supplements: full days in a row, counting back from today if today is already full, else from yesterday.
-  const full = (d: string) => (supps[d]?.length ?? 0) >= SUPPLEMENTS.length;
+  const full = (d: string) => supplementsFor(d).every((x) => supps[d]?.includes(x.key));
   const suppStreak = (() => {
     let c = 0;
     for (let d = full(today) ? today : addDays(today, -1); full(d); d = addDays(d, -1)) c++;
