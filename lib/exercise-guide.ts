@@ -17,7 +17,7 @@ const G: [RegExp, Omit<Guide, "name">][] = [
     tip: "You should be warm and loose, not tired.",
     why: "Warm muscles move better and the first heavy set feels safer.",
   }],
-  [/single-leg balance|ankle/i, {
+  [/single-leg balance/i, {
     how: "Stand on one leg, knee soft, for 30 seconds. Once that's easy, close your eyes, then stand on a cushion or folded towel. Do the left side first.",
     tip: "Small wobbles at the ankle are the point: let the ankle do the work, don't grab with the hip.",
     why: "After an ankle sprain the joint's balance sense drops, and that's what makes the next sprain likely. A few minutes each session retrains it.",
@@ -179,7 +179,7 @@ const G: [RegExp, Omit<Guide, "name">][] = [
   }],
 ];
 
-const PREFIX = /^(superset|plyos|abs)\s*:\s*/i;
+const PREFIX = /^(superset|plyos|abs|ankle primer)\s*:\s*/i;
 
 /** Guides for an exercise row. Supersets and "A + B" rows get one guide per part. */
 export function guideFor(row: string): Guide[] {

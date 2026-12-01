@@ -4,7 +4,7 @@
  * last Hevy sessions (loads, reps) adjusted for recovery and the run schedule.
  * Rule-based for now, so an AI coach can take it over later.
  */
-import { total } from "./workout-time";
+import { fitToTime, total } from "./workout-time";
 import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { addDays, londonDate } from "./dates";
@@ -283,17 +283,13 @@ export function suggestFeel(r: Recovery): { feel: Feel; reason: string } | null 
  */
 export const ANKLE_WHY = "Ankle stability in every session: two left-ankle sprains this autumn cost you two weeks of running each, and a few minutes of balance work is the best protection against a third.";
 export function withAnkle(ex: Exercise[], legs: boolean): Exercise[] {
-  if (ex.some((e) => /single-leg balance|ankle/i.test(e.name))) return ex;
+  if (ex.some((e) => /ankle primer/i.test(e.name))) return ex;
+  // One short primer row (about 6 minutes on leg days, 4 on others) so the 45-minute session keeps its main lifts.
   const add: Exercise[] = legs
-    ? [
-      { name: "Single-leg balance, eyes closed or on a cushion", last: null, target: "3 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" },
-      { name: "Band ankle eversion (foot out against a band)", last: null, target: "3 × 15 each side, slow", lightTarget: "2 × 15 each side", priority: 2, plyo: false, note: "Strengthens the muscles that stop the ankle rolling" },
-      { name: "Single-leg hop and stick", last: null, target: "2 × 5 each leg: land and hold 2 s", lightTarget: "Skip today", priority: 2, plyo: true, note: "Teaches the ankle to land without rolling" },
-    ]
-    : [
-      { name: "Single-leg balance", last: null, target: "2 × 30 s each leg, left first", lightTarget: "2 × 30 s each leg", priority: 2, plyo: false, note: "For the left ankle" },
-      { name: "Tibialis raises against a wall", last: null, target: "2 × 15", lightTarget: "2 × 15", priority: 3, plyo: false },
-    ];
+    ? [{ name: "Ankle primer: Single-leg balance + Band eversion + Hop and stick", last: null, priority: 2, plyo: false, note: "Left side first",
+      target: "Balance 2 × 30 s/leg (eyes closed or on a cushion), eversion 2 × 15/side, hop and stick 2 × 5/leg", lightTarget: "Balance 2 × 30 s/leg, eversion 2 × 15/side" }]
+    : [{ name: "Ankle primer: Single-leg balance + Tibialis raises", last: null, priority: 2, plyo: false, note: "Left side first",
+      target: "Balance 2 × 30 s/leg, tibialis raises 2 × 15", lightTarget: "Balance 2 × 30 s/leg, tibialis raises 2 × 15" }];
   const i = ex.findIndex((e) => /warm/i.test(e.name));
   return [...ex.slice(0, i + 1), ...add, ...ex.slice(i + 1)];
 }
@@ -318,7 +314,9 @@ export function todayWorkout(d: PlanDay, history: ActivitySummary[], recovery: R
   if (kind === "a" || kind === "b" || kind === "one") why.push(SPLIT_WHY[kind]);
   else if (t[kind].week) why.push(`From your strength plan, week ${t[kind].week}.`);
   const exercises = withAnkle(items.map((i) => toExercise(i, logged)), isLegs(d.session));
-  const minutes = Math.max(15, Math.round(total(exercises, light) / 5) * 5);
+  // GT's default is 45 minutes: show the time of the session as fitted to that (60 is chosen on the day).
+  const fitted = fitToTime(exercises, 45, { light, hardRunToday: null, legsLight: d.light, tired: false }).exercises;
+  const minutes = Math.max(15, Math.round(total(fitted, light) / 5) * 5);
   return { day: { ...d, light }, exercises, why, minutes, feel, planLight: d.light };
 }
 

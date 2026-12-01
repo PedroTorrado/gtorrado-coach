@@ -10,6 +10,7 @@ const num = (s: string, re: RegExp) => { const m = s.match(re); return m ? Numbe
 export function estimateMin(e: Exercise, target = e.target): number {
   if (/warm/i.test(e.name)) return 5;
   if (/skip/i.test(target)) return 0;
+  if (/ankle primer/i.test(e.name)) return /hop/i.test(target) ? 6 : 4;
   const sets = num(target, /(\d+)\s*(?:rounds|sets)/i) ?? num(target, /^(\d+)\s*[x×]/i) ?? (/easy sets/i.test(target) ? 2 : 3);
   if (/superset|abs:|\+/i.test(e.name)) return sets * 3.5;
   if (e.plyo) return sets * 2;

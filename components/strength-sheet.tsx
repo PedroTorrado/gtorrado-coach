@@ -67,9 +67,8 @@ function Segmented<T extends string | number>({ label, value, options, onChange 
 }
 
 function Sheet({ w, home, onClose }: { w: TodayWorkout; home: StrengthPlan["home"]; onClose: () => void }) {
-  // The plan's session is the 45-minute base; the bigger 2-day and 1-day sessions start at 60.
-  const base = total(w.exercises, false);
-  const start: Time = w.day.session?.startsWith("home") ? 30 : base > 52 ? 60 : 45;
+  // GT's default is 45 minutes (60 decided on the day); home sessions are 30.
+  const start: Time = w.day.session?.startsWith("home") ? 30 : 45;
   const [time, setTime] = useState<Time>(start);
   const [feel, setFeel] = useState<Feel>(w.feel?.feel ?? "ok");
   const [where, setWhere] = useState<Where>(w.day.mode === "home" ? "home" : "gym");
