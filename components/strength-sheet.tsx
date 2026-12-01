@@ -186,6 +186,8 @@ export function StrengthPlanner({ plan, weekPicker, logged = [] }: { plan: Stren
                   <div className="min-w-0 flex-1">
                     <div className={d.session ? "font-medium" : "muted"}>{d.done ? `${d.done} ✓` : d.title ?? "No strength"}{d.light && !d.done ? " · light" : ""}</div>
                     <div className="muted truncate text-xs">Run: {d.run ? d.run.title : "none"}</div>
+                    {d.mobility && <div className="muted truncate text-xs">Runna: {d.mobility}</div>}
+                    {d.recovery && <div className="mt-0.5 text-xs" style={{ color: "#30b0c7" }}>{d.recovery}</div>}
                     {d.why && !d.done && <div className="muted mt-0.5 text-xs">{d.why}</div>}
                     {lg && <div className="text-accent mt-0.5 text-xs font-medium">{openCount(lg.checkIn) ? "Tap for the coach's review and a quick check-in" : "Tap for your sets and the coach's review"}</div>}
                     {!d.done && d.flags[0] && <div className="text-warn mt-0.5 text-xs">{d.flags[0]}</div>}

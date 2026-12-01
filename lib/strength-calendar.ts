@@ -5,12 +5,12 @@
  * The app remembers which event it made for each day, so re-planning the week moves, renames or removes them.
  */
 import { addDays, londonDate } from "./dates";
+import { syncCalendarsIfDue } from "./calendar-sync";
 import { env, TZ } from "./env";
 import { activities, type ActivitySummary } from "./garmin";
 import { canWriteCalendar, deleteEvent, insertEvent, patchEvent, type NewEvent } from "./google";
 import { getSetting, setSetting } from "./settings";
-import { getStrengthPlan, type PlanDay, type TodayWorkout } from "./strength-plan";
-import { mondayOf } from "./weeks";
+import { getSeason, getStrengthPlan, type PlanDay, type TodayWorkout } from "./strength-plan";
 
 const CAL = "primary";
 const MAP_KEY = "strength_gcal";
@@ -92,18 +92,18 @@ export function signature(e: NewEvent): string {
   return (h >>> 0).toString(36);
 }
 
-/** Bring the calendar in line with this week and next. Past days that were never done are left alone. */
+/** Bring the calendar in line with the season, up to two weeks after London. Past days that were never done are left alone. */
 export async function syncStrengthCalendar(today = londonDate()): Promise<{ created: number; updated: number; removed: number } | { skipped: string }> {
   if (!(await canWriteCalendar())) return { skipped: "Google Calendar not allowed yet: sign in again" };
-  const mon = mondayOf(today), end = addDays(mon, 13);
   try {
-    const [plan, acts, raw] = await Promise.all([
+    const [plan, season, acts, raw] = await Promise.all([
       getStrengthPlan(today),
-      activities(mon, today, "strength", 30),
+      getSeason(today),
+      activities(addDays(today, -7), today, "strength", 30),
       getSetting(MAP_KEY),
     ]);
     const stored: Stored = raw ? JSON.parse(raw) : {};
-    const days = plan.weeks.flatMap((w) => w.days);
+    const days = season.weeks.flatMap((w) => w.days);
     const want = desiredEvents(days, plan.workouts, acts.slice().sort((a, b) => (a.start_local ?? "").localeCompare(b.start_local ?? "")), env("APP_URL"));
     const next: Stored = {};
     let created = 0, updated = 0, removed = 0;
@@ -124,8 +124,7 @@ export async function syncStrengthCalendar(today = londonDate()): Promise<{ crea
         removed++;
       }
     }
-    // Keep last weeks' entries out of the store: their events stay in the calendar as they are.
-    for (const [date, v] of Object.entries(stored)) if (date > end && !next[date]) next[date] = v;
+    // Last weeks' entries leave the store: their events stay in the calendar as they are.
     await setSetting(MAP_KEY, JSON.stringify(next));
     await setStatus({ at: new Date().toISOString(), ok: true });
     return { created, updated, removed };
@@ -149,6 +148,8 @@ export async function calendarStatus(): Promise<{ allowed: boolean; last: CalSta
 
 /** Run at most every 10 minutes from page loads, so a session logged in Hevy shows up when GT opens the app. */
 export async function syncStrengthCalendarIfDue(): Promise<void> {
+  // Runna moves (stretch sessions included) reach the app through Google Calendar: re-read it every 30 minutes.
+  await syncCalendarsIfDue().catch((e) => console.error("calendar sync", e));
   const { allowed, last } = await calendarStatus();
   if (!allowed || (last && Date.now() - Date.parse(last.at) < 10 * 60_000)) return;
   await syncStrengthCalendar().catch((e) => console.error("strength calendar", e));

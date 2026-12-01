@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { DayMode } from "@/lib/strength-plan";
@@ -32,8 +33,9 @@ export function WeekPicker({ weeks, today, calendar = "connect" }: { weeks: { st
     <section className="card space-y-3">
       <div className="flex items-baseline justify-between">
         <h2 className="font-semibold">My week</h2>
-        <span className="muted text-xs">{busy ? "Re-planning…" : "Tap a day: Gym, Home or off"}</span>
+        <Link href="/strength/calendar" className="text-accent text-sm font-medium">All weeks to London ›</Link>
       </div>
+      <p className="muted -mt-1 text-xs">{busy ? "Re-planning…" : "Tap a day: Gym, Home or off"}</p>
       {state.map((w, wi) => (
         <div key={w.start} className="space-y-1.5">
           <div className="muted text-xs">{w.label} · {Object.values(w.modes).filter((m) => m === "gym").length} gym, {Object.values(w.modes).filter((m) => m === "home").length} home</div>
