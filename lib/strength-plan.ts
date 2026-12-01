@@ -130,6 +130,9 @@ const HOME: Record<"home-legs" | "home-upper", [string, string][]> = {
   ],
 };
 
+/** The two home sessions, as exercises. */
+export const homeSessions = () => ({ legs: HOME["home-legs"].map(homeExercise), upper: HOME["home-upper"].map(homeExercise) });
+
 // ---------- Placing sessions in a week ----------
 
 export type WeekInput = {

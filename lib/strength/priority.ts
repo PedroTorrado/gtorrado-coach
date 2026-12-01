@@ -69,3 +69,11 @@ export function coreIntoRests(ex: Exercise[]): { exercises: Exercise[]; host: st
     host: hostName, core: coreName,
   };
 }
+
+/** When a row for a short muscle had to go: say so, so the trim agrees with "they get your best effort today". */
+export function shortNote(rows: Scored[]): string {
+  const muscles = [...new Set(rows.flatMap((r) => r.low))].map(label);
+  const list = muscles.length > 1 ? `${muscles.slice(0, -1).join(", ")} and ${muscles[muscles.length - 1]}` : muscles[0];
+  const names = rows.map((r) => r.e.name.replace(/^(superset|abs):\s*/i, ""));
+  return `${list.charAt(0).toUpperCase() + list.slice(1)} ${muscles.length > 1 ? "are" : "is"} short this week, but there isn't time for ${names.join(" or ")} today: do ${names.length > 1 ? "them" : "it"} first next session.`;
+}

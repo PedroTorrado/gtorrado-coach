@@ -2,7 +2,7 @@
 // 30 minutes drops the least important work, 60+ adds runner-specific extras that suit the day.
 import type { Exercise } from "./strength-plan";
 import type { MuscleStatus } from "./muscles";
-import { coreIntoRests, dropOrder, dropReason } from "./strength/priority";
+import { coreIntoRests, dropOrder, dropReason, shortNote, type Scored } from "./strength/priority";
 
 export type Fit = { light: boolean; hardRunToday: string | null; legsLight: boolean; tired: boolean; home?: boolean;
   /** Muscles over the last 7 days (lib/muscles.ts): decides what goes first when time is short. */
@@ -70,21 +70,29 @@ export function fitToTime(base: Exercise[], minutes: 30 | 45 | 60, f: Fit): { ex
     const leg = (n: string) => (/calf|tibialis|abduction|bridge/i.test(n) ? 0 : 1);
     return a.low.length === b.low.length ? leg(a.e.name) - leg(b.e.name) : 0;
   });
+  const over = () => total(ex, f.light) > budget + 3;
   const dropped: string[] = [];
-  for (const s of order) {
-    if (total(ex, f.light) <= budget + 3) break;
-    ex = ex.filter((z) => z !== s.e); dropped.push(dropReason(s, f.status));
-  }
-  // Still over: one set fewer on the big lifts.
+  // By name: trimming sets below makes new row objects.
+  const drop = (s: (typeof order)[number]) => { ex = ex.filter((z) => z.name !== s.e.name); dropped.push(dropReason(s, f.status)); };
+  // 1. Rows for muscles that aren't short this week.
+  for (const s of order.filter((x) => !x.low.length)) { if (!over()) break; drop(s); }
+  // 2. One set fewer, before giving up a row the session intro called a priority.
   let trimmed = false;
-  if (total(ex, f.light) > budget + 3) {
+  if (over()) {
     ex = ex.map((e) => {
       if (/warm/i.test(e.name) || e.inRests) return e;
-      const t = e.target.replace(/^(\d+)\s*[x×]/i, (_, n) => `${Math.max(2, Number(n) - 1)}x`).replace(/(\d+)\s*rounds/i, (_, n) => `${Math.max(2, Number(n) - 1)} rounds`);
-      if (t !== e.target) trimmed = true;
-      return { ...e, target: t };
+      const less = (t: string) => t.replace(/^(\d+)\s*[x×]/i, (_, n) => `${Math.max(2, Number(n) - 1)}x`).replace(/(\d+)\s*rounds/i, (_, n) => `${Math.max(2, Number(n) - 1)} rounds`);
+      const t = less(e.target);
+      if (t === e.target) return e;
+      trimmed = true;
+      const [a, b] = [e.target, t].map((x) => x.match(/^(\d+)\s*[x×]/i)?.[1]);
+      return { ...e, target: t, rx: a && b && a !== b ? e.rx?.replace(`today ${a}×`, `today ${b}×`) : e.rx };
     });
   }
+  // 3. Only then rows for short muscles, and say so, so it matches the session intro.
+  const short: Scored[] = [];
+  for (const s of order.filter((x) => x.low.length)) { if (!over()) break; drop(s); short.push(s); }
   if (dropped.length || trimmed) notes.push(`${minutes} minutes: main lifts first${dropped.length ? `, dropped ${dropped.join(", ")}` : ""}${trimmed ? `${dropped.length ? "," : ""} one set fewer on the rest` : ""}.`);
+  if (short.length) notes.push(shortNote(short));
   return { exercises: ex, notes };
 }

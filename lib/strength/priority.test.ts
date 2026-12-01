@@ -51,6 +51,15 @@ describe("trim by priority (C4)", () => {
     }
   });
 
+  it("cuts a set before dropping a row the intro called a priority, and says so when one has to go", () => {
+    const st = status({ chest: "low", back: "low" });
+    const r45 = fitToTime(ex("full"), 45, { ...fit, status: st });
+    expect(r45.exercises.some((e) => /pull-ups/i.test(e.name))).toBe(true);
+    const r30 = fitToTime(ex("full"), 30, { ...fit, status: st });
+    for (const n of r30.notes.join(" ").match(/dropped ([^.]*)/)?.[1].split(", ") ?? []) expect(r30.exercises.some((e) => e.name.includes(n.replace(/ \(.*$/, ""))), n).toBe(false);
+    if (!r30.exercises.some((e) => /bench/i.test(e.name))) expect(r30.notes.join(" ")).toMatch(/(Chest and back|Back and chest) are short this week.*first next session/);
+  });
+
   it("the trim note names what was dropped and why", () => {
     const r = fitToTime(ex("upper"), 30, fit);
     expect(r.notes.join(" ")).toMatch(/^.*30 minutes: main lifts first, dropped .*\(arms go first\)/);
