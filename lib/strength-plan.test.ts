@@ -156,3 +156,19 @@ describe("ankle stability", () => {
     }
   });
 });
+
+describe("saved weeks", () => {
+  it("reads old saves, and saves holding only the number of gym days or easy", async () => {
+    const { parseSaved, buildWeek } = await import("./strength-plan");
+    expect(parseSaved('{"2026-12-07":"gym"}')).toEqual({ modes: { "2026-12-07": "gym" } });
+    expect(parseSaved('{"gymDays":2}')).toEqual({ gymDays: 2 });
+    expect(parseSaved('{"easy":true}')).toEqual({ easy: true });
+    const start = "2026-12-07";
+    const runs = { [start]: { title: "K200s", kind: "intervals", km: 12 }, [addDays(start, 2)]: { title: "Rolling 300s", kind: "tempo", km: 12 }, [addDays(start, 5)]: { title: "24km Long Run", kind: "long", km: 24 } };
+    for (const n of [0, 1, 2, 3]) {
+      const w = buildWeek(start, "2026-12-01", { runs, mobility: {}, done: {}, saved: { [start]: parseSaved(JSON.stringify({ gymDays: n }))! } });
+      expect(w.days.filter((d) => d.session).length).toBe(n);
+      expect(w.gymDays).toBe(n);
+    }
+  });
+});
