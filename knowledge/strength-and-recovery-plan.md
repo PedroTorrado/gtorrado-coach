@@ -18,7 +18,8 @@
 - Runna Stretch & Stability (20–30 min) once a week, at home or after a gym session.
 
 ## GT's rules and preferences
-- **No:** deadlifts or any RDL variant (not confident in his form), Bulgarian split squats, Pallof press, ab wheel, cable crunch, face pulls.
+- **No:** deadlifts or any RDL variant (not confident in his form), Pallof press, ab wheel, cable crunch, face pulls.
+- **Still learning (1 Dec 2026):** Bulgarian split squats are allowed, but GT is not confident in the form yet: bodyweight or light dumbbells, 3 reps in reserve, form cues every time.
 - **Likes:** heavy back squats, hanging leg raises, back extensions, seated calf raise machine (preferred), pull-ups.
 - Supersets must use **one station** (bench + dumbbells), not two machines; the gym gets crowded. Full rest on squats.
 - No shoulder press on a leg day. Doesn't like incline press and shoulder press in the same session.

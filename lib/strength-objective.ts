@@ -5,7 +5,7 @@ export type Objective = { goal: string; details: string; custom: boolean };
 
 export const DEFAULT_OBJECTIVE: Objective = {
   goal: "Support the marathon plan: avoid injuries and help my running performance improve.",
-  details: "Alongside: upper-body training to keep muscle mass, and visible abs.\nSecondary, less important now: a stronger bench press.\nRules: no deadlifts, RDLs or Bulgarian split squats. Legs never to failure.",
+  details: "Alongside: upper-body training to keep muscle mass, and visible abs.\nSecondary, less important now: a stronger bench press.\nRules: no deadlifts or RDLs; Bulgarian split squats only light while learning them. Legs never to failure.",
   custom: false,
 };
 

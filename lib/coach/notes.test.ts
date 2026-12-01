@@ -25,7 +25,12 @@ describe("swap verdicts", () => {
   });
   it("flags exercises on GT's no list", () => {
     expect(judgeSwap("Hip thrust", "Romanian Deadlift (Barbell)").verdict).toBe("banned");
-    expect(judgeSwap("Step-ups", "Bulgarian Split Squat").verdict).toBe("banned");
+    expect(judgeSwap("Lying leg curl", "Ab Wheel").verdict).toBe("banned");
+  });
+  it("Bulgarian split squats are allowed now, but treated as one GT is still learning", () => {
+    const j = judgeSwap("Step-ups", "Bulgarian Split Squat");
+    expect(j.verdict).not.toBe("banned");
+    expect(j.text).toMatch(/still learning.*light/);
   });
   it("never suggests a banned exercise as a substitute", () => {
     for (const p of PLAN_EXERCISES) for (const s of [...p.good, ...p.partial]) {

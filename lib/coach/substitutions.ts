@@ -3,7 +3,8 @@
  * and which only partly do (and what they miss). Written at build time from knowledge/strength-and-recovery-plan.md
  * (coach decisions of 1 Dec 2026). The engine looks a swap up here; no LLM.
  *
- * GT never does: deadlifts or any RDL, Bulgarian split squats, Pallof press, ab wheel, cable crunch, face pulls.
+ * GT never does: deadlifts or any RDL, Pallof press, ab wheel, cable crunch, face pulls.
+ * Allowed but still learning (1 Dec 2026): Bulgarian split squats, so they come with beginner cues.
  */
 
 export type Sub = { name: string; match: RegExp; note?: string };
@@ -21,7 +22,6 @@ export type PlanExercise = {
 export const BANNED: { name: string; match: RegExp }[] = [
   { name: "deadlift", match: /dead ?lift/i },
   { name: "RDL", match: /\brdl\b|romanian/i },
-  { name: "Bulgarian split squat", match: /bulgarian/i },
   { name: "Pallof press", match: /pallof/i },
   { name: "ab wheel", match: /ab ?wheel|rollout/i },
   { name: "cable crunch", match: /cable crunch/i },
@@ -154,8 +154,20 @@ export type SwapJudgement = {
 
 export const findPlanExercise = (name: string) => PLAN_EXERCISES.find((p) => p.match.test(name)) ?? null;
 
+/** Exercises GT is allowed but still learning: always light, with the form cue. */
+export const LEARNING: { name: string; match: RegExp; note: string }[] = [
+  { name: "Bulgarian split squat", match: /bulgarian|rear.?foot elevated/i, note: "You're still learning Bulgarian split squats: bodyweight or light dumbbells, 3 reps in reserve, and stop if the front knee caves." },
+];
+export const learningNote = (name: string) => LEARNING.find((l) => l.match.test(name))?.note ?? null;
+
 /** Pure: GT swapped `planned` for `done`. Was that right, and does the plan need to change? */
 export function judgeSwap(planned: string, done: string): SwapJudgement {
+  const j = judgeSwapCore(planned, done);
+  const learn = learningNote(done);
+  return learn ? { ...j, text: `${j.text} ${learn}` } : j;
+}
+
+function judgeSwapCore(planned: string, done: string): SwapJudgement {
   const p = findPlanExercise(planned);
   const banned = BANNED.find((b) => b.match.test(done));
   if (banned) {
