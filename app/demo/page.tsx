@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { StrengthPlanner } from "@/components/strength-sheet";
 import { CoachMemory } from "@/components/coach-memory";
+import { RaceFuelCard, RunFuelCard, SweatCard } from "@/components/fuel-cards";
+import { racePlans, runFuel } from "@/lib/fuel/plan";
 import { applyChange, deletedItems, EMPTY, mergeMemory, swapItems, topReasons } from "@/lib/coach-memory";
 import { NoteComposer } from "@/components/note-composer";
 import { DayPlanCard } from "@/components/meals";
@@ -82,6 +84,22 @@ export default function Demo() {
             <section className="card !py-3"><SupplementChecklist date="2026-12-07" taken={["creatine"]} /></section>
             <FooterLinks date="2026-12-07" />
             <div id="v3-long"><TrainingCardView c={long} verdict={null} /></div>
+          </>);
+        })()}
+      </div>
+      <div id="v3-step8" className="space-y-3">
+        {(() => {
+          // Step 8: Fuel. Run fuel, race plans and the sweat calculator.
+          const runs = [
+            { date: "2026-12-07", kind: "intervals", title: "W7 Mon Intervals - K200s", distanceKm: 12 },
+            { date: "2026-12-08", kind: "easy", title: "12km Easy Run", distanceKm: 12 },
+            { date: "2026-12-11", kind: "long", title: "W7 Fri Long Run - 25km", distanceKm: 25 },
+          ];
+          return (<>
+            <header><h1 className="large-title">Fuel</h1><p className="muted text-sm">Run fuel and race plans · no nuts</p></header>
+            <RunFuelCard today="2026-12-07" items={runFuel("2026-12-07", runs, () => 7)} />
+            {racePlans(75.3, 1.0, 10200).map((r) => <RaceFuelCard key={r.key} r={r} today="2026-12-07" />)}
+            <SweatCard sweat={{ date: "2026-12-05", rateLph: 1.0, tempC: 7 }} runs={[]} weightKg={75.3} longMin={133} goal={10200} />
           </>);
         })()}
       </div>

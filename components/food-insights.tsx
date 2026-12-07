@@ -15,13 +15,16 @@ type Props = {
   drinks: { since: string | null; effect: { text: string } | null; weekAlcohol: number; weekCoffeePerDay: number | null } | null;
   reds: { date: string; flags: string[]; verdict: { text: string; doctor: string | null } } | null;
   open?: boolean;
+  /** v3 Fuel: only the coffee/drinks and fuelling-check folds (gut and hydration live on Fuel now). */
+  extrasOnly?: boolean;
 };
 
-export function FoodInsights({ week, nextLong: nl, longMin, plan, gut, sweat, runs, weightKg, goal, caf, drinks, reds, open }: Props) {
+export function FoodInsights({ week, nextLong: nl, longMin, plan, gut, sweat, runs, weightKg, goal, caf, drinks, reds, open, extrasOnly }: Props) {
   const w = { forTargets: weightKg };
   const d = { nextLong: nl };
   return (
     <>
+      {!extrasOnly && <>
       <Fold open={open} title="Gut training" sub={`${gutTarget(week)} g an hour this block`}>
         <div className="space-y-2 text-sm">
           {plan && d.nextLong ? (
@@ -44,13 +47,14 @@ export function FoodInsights({ week, nextLong: nl, longMin, plan, gut, sweat, ru
               <p className="muted text-xs">From your test on {shortDate(sweat.date)}{sweat.tempC != null ? ` at ${sweat.tempC} °C` : ""}. Hotter days push it up.</p>
               {longMin && <ul className="space-y-1">{fluidPlan(sweat.rateLph, w.forTargets, longMin, "Next long run").lines.map((l) => <li key={l}>{l}</li>)}</ul>}
               <div><ul className="space-y-1">{londonPlan(sweat.rateLph, w.forTargets, goal).lines.map((l) => <li key={l}>{l}</li>)}</ul></div>
-              <p className="muted text-xs">Gels that need less water: Maurten Gel 100, SiS GO Isotonic. A soft flask only beyond ~25 km.</p>
+              <p className="muted text-xs">Gels that need less water: SiS Beta Fuel, SiS GO Isotonic. A soft flask only beyond ~25 km.</p>
             </>
           ) : <p>Garmin estimated about 1 L/h on the 23 km on 28 Nov. A proper test sets your London fluid and sodium plan.</p>}
           <SweatTestForm runs={runs} bare />
         </div>
       </Fold>
 
+      </>}
       <Fold open={open} title="Coffee and drinks" sub={drinks?.weekCoffeePerDay != null ? `${drinks.weekCoffeePerDay} coffees a day, ${drinks.weekAlcohol} drinks this week` : "tap to log on Today"}>
         <div className="space-y-2 text-sm">
           <p>Before quality sessions: about {caf.mg} mg of caffeine (one strong coffee) 45-60 min before. None after {clock(caf.cutoffMin)}.</p>
