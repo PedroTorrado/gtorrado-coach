@@ -329,3 +329,16 @@ export const pushLog = app.table("push_log", {
   sent: integer("sent").notNull().default(0), // devices it reached
   createdAt: created(),
 }, (t) => [index("push_log_date").on(t.date)]);
+
+/** v3 step 5: every gym tweak GT makes (strength week moves, Short on time, exercise swaps), with Undo for 24 h. Runna owns the runs. */
+export const tweaks = app.table("tweaks", {
+  id: serial("id").primaryKey(),
+  date: date("date").notNull(), // the session's date (a week's Monday for gym-week)
+  kind: text("kind").notNull(), // gym-week | gym-time | gym-swap
+  title: text("title").notNull(), // what changed, one line
+  lines: jsonb("lines").$type<string[]>().notNull(), // what changed and why
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  status: text("status").notNull().default("active"), // active | undone
+  createdAt: created(),
+  undoneAt: timestamp("undone_at", { withTimezone: true }),
+}, (t) => [index("tweaks_date").on(t.date)]);

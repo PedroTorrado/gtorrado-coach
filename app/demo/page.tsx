@@ -23,6 +23,7 @@ import { DoneSheetPreview } from "@/components/done-sheet-preview";
 import { BriefingSwitch } from "@/components/briefing-switch";
 import { FooterLinks, HeadsUpCard, RecoveryLine, TrainingCardView, WeekStrip } from "@/components/today-v3";
 import { headsUps, type HeadsUpCtx } from "@/lib/headsup/rules";
+import { ChangesCard, SwapExercise } from "@/components/tweaks";
 import { recoveryNums, recoveryVerdict, recoveryWhy, trainingCard, weekStrip } from "@/lib/today/v3";
 import { briefingPush } from "@/lib/notify";
 import { SupplementChecklist } from "@/components/supplements";
@@ -72,6 +73,25 @@ export default function Demo() {
             <section className="card !py-3"><SupplementChecklist date="2026-12-07" taken={["creatine"]} /></section>
             <FooterLinks date="2026-12-07" />
             <div id="v3-long"><TrainingCardView c={long} verdict={null} /></div>
+          </>);
+        })()}
+      </div>
+      <div id="v3-step5" className="space-y-3">
+        {(() => {
+          const at = new Date().toISOString();
+          return (<>
+            <div id="v3-changes">
+              <ChangesCard tweaks={[
+                { id: 1, date: "2026-12-07", kind: "gym-week", title: "Strength week of 7 Dec changed", lines: ["Lower moves from Wednesday to Thursday."], status: "active", createdAt: at, undo: true },
+                { id: 2, date: "2026-12-08", kind: "gym-swap", title: "Swapped: Back squat → Hack squat", lines: ["Keeps the point: same heavy bilateral pattern, easier to set up.", "Back squat stays in the plan for next time."], status: "active", createdAt: at, undo: true },
+              ]} />
+            </div>
+            <section id="v3-swap" className="card">
+              <div className="eyebrow !text-[11px]">Gym view · Lower</div>
+              <div className="mt-1 text-[22px] font-semibold leading-tight">Squat (Barbell)</div>
+              <div className="text-accent mt-0.5 text-[26px] font-semibold leading-tight tabular-nums">4 × 5 · 82.5 kg</div>
+              <SwapExercise date="2026-12-08" exercise="Back squat" />
+            </section>
           </>);
         })()}
       </div>
